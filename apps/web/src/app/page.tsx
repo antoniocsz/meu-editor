@@ -1,8 +1,21 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import type { Brand, Campaign, Content, ContentStatus, Product } from '@saas/contracts'
-import { api, errorMessage } from '../lib/api'
+import { api, errorMessage } from '@/lib/api'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 
 const FORMATS = ['video', 'image', 'thumbnail', 'carousel', 'post'] as const
 const STATUSES: ContentStatus[] = ['draft', 'in_progress', 'ready', 'exported']
@@ -12,6 +25,10 @@ export default function StudioPage() {
   const [products, setProducts] = useState<Product[]>([])
   const [campaigns, setCampaigns] = useState<Campaign[]>([])
   const [contents, setContents] = useState<Content[]>([])
+  const [brandId, setBrandId] = useState('')
+  const [productId, setProductId] = useState('')
+  const [campaignId, setCampaignId] = useState('')
+  const [format, setFormat] = useState<string>('video')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -44,7 +61,7 @@ export default function StudioPage() {
     }
   }
 
-  const onSubmit = (fn: (data: FormData) => Promise<unknown>) => (event: FormEvent<HTMLFormElement>) => {
+  const submit = (fn: (data: FormData) => Promise<unknown>) => (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = event.currentTarget
     const data = new FormData(form)
@@ -55,164 +72,248 @@ export default function StudioPage() {
   }
 
   return (
-    <main className="studio">
-      <header className="top">
+    <main className="mx-auto max-w-7xl space-y-6 p-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1>meu-editor</h1>
-          <p className="muted">Estúdio de mídia — campanhas, roteiros, thumbnails e vídeos</p>
+          <h1 className="text-2xl font-semibold tracking-tight">meu-editor</h1>
+          <p className="text-sm text-muted-foreground">
+            Estúdio de mídia — campanhas, roteiros, thumbnails e vídeos
+          </p>
         </div>
-        <span className="pill">
+        <Badge variant="outline">
           {brands.length} marcas · {products.length} produtos · {campaigns.length} campanhas ·{' '}
           {contents.length} conteúdos
-        </span>
+        </Badge>
       </header>
 
-      {error ? <p className="error">{error}</p> : null}
-      {loading ? <p className="muted">carregando…</p> : null}
+      {error ? (
+        <p className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive whitespace-pre-wrap">
+          {error}
+        </p>
+      ) : null}
+      {loading ? <p className="text-sm text-muted-foreground">carregando…</p> : null}
 
-      <section className="grid">
-        <div className="panel">
-          <h2>Marcas</h2>
-          <form onSubmit={onSubmit((d) => api.post('/api/brands', { name: d.get('name'), tone: d.get('tone') || null }))}>
-            <input name="name" placeholder="Nome da marca" required />
-            <input name="tone" placeholder="Tom (opcional)" />
-            <button type="submit">Criar</button>
-          </form>
-          <ul className="list">
-            {brands.map((brand) => (
-              <li key={brand.id}>
-                <span>{brand.name}</span>
-                <button className="ghost" onClick={() => run(() => api.delete(`/api/brands/${brand.id}`))}>
-                  remover
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="panel">
-          <h2>Produtos</h2>
-          <form
-            onSubmit={onSubmit((d) =>
-              api.post('/api/products', { brandId: d.get('brandId'), name: d.get('name') })
-            )}
-          >
-            <select name="brandId" required>
-              <option value="">Marca…</option>
+      <section className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Marcas</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={submit((d) => api.post('/api/brands', { name: d.get('name'), tone: d.get('tone') || null }))}
+            >
+              <div className="flex-1 space-y-1">
+                <Label htmlFor="brand-name">Nome</Label>
+                <Input id="brand-name" name="name" placeholder="Nome da marca" required />
+              </div>
+              <div className="flex-1 space-y-1">
+                <Label htmlFor="brand-tone">Tom</Label>
+                <Input id="brand-tone" name="tone" placeholder="Opcional" />
+              </div>
+              <Button type="submit">Criar</Button>
+            </form>
+            <ul className="space-y-2 text-sm">
               {brands.map((brand) => (
-                <option key={brand.id} value={brand.id}>
-                  {brand.name}
-                </option>
-              ))}
-            </select>
-            <input name="name" placeholder="Nome do produto" required />
-            <button type="submit">Criar</button>
-          </form>
-          <ul className="list">
-            {products.map((product) => (
-              <li key={product.id}>
-                <span>{product.name}</span>
-                <button className="ghost" onClick={() => run(() => api.delete(`/api/products/${product.id}`))}>
-                  remover
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="panel">
-          <h2>Campanhas</h2>
-          <form
-            onSubmit={onSubmit((d) =>
-              api.post('/api/campaigns', {
-                productId: d.get('productId'),
-                name: d.get('name'),
-                channels: String(d.get('channels') ?? '')
-                  .split(',')
-                  .map((c) => c.trim())
-                  .filter(Boolean)
-              })
-            )}
-          >
-            <select name="productId" required>
-              <option value="">Produto…</option>
-              {products.map((product) => (
-                <option key={product.id} value={product.id}>
-                  {product.name}
-                </option>
-              ))}
-            </select>
-            <input name="name" placeholder="Nome da campanha" required />
-            <input name="channels" placeholder="canais (tiktok, youtube)" />
-            <button type="submit">Criar</button>
-          </form>
-          <ul className="list">
-            {campaigns.map((campaign) => (
-              <li key={campaign.id}>
-                <span>{campaign.name}</span>
-                <button className="ghost" onClick={() => run(() => api.delete(`/api/campaigns/${campaign.id}`))}>
-                  remover
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="panel">
-          <h2>Conteúdos</h2>
-          <form
-            onSubmit={onSubmit((d) =>
-              api.post('/api/contents', {
-                campaignId: d.get('campaignId'),
-                title: d.get('title'),
-                format: d.get('format')
-              })
-            )}
-          >
-            <select name="campaignId" required>
-              <option value="">Campanha…</option>
-              {campaigns.map((campaign) => (
-                <option key={campaign.id} value={campaign.id}>
-                  {campaign.name}
-                </option>
-              ))}
-            </select>
-            <input name="title" placeholder="Título do conteúdo" required />
-            <select name="format" required>
-              {FORMATS.map((format) => (
-                <option key={format} value={format}>
-                  {format}
-                </option>
-              ))}
-            </select>
-            <button type="submit">Criar</button>
-          </form>
-          <ul className="list">
-            {contents.map((content) => (
-              <li key={content.id}>
-                <span>{content.title}</span>
-                <span className="tags">
-                  <span className="pill">{content.format}</span>
-                  <select
-                    value={content.status}
-                    onChange={(event) =>
-                      run(() => api.patch(`/api/contents/${content.id}`, { status: event.target.value }))
-                    }
-                  >
-                    {STATUSES.map((status) => (
-                      <option key={status} value={status}>
-                        {status}
-                      </option>
-                    ))}
-                  </select>
-                  <button className="ghost" onClick={() => run(() => api.delete(`/api/contents/${content.id}`))}>
+                <li key={brand.id} className="flex items-center justify-between border-t pt-2">
+                  <span>{brand.name}</span>
+                  <Button variant="ghost" size="sm" onClick={() => run(() => api.delete(`/api/brands/${brand.id}`))}>
                     remover
-                  </button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Produtos</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={submit((d) =>
+                api.post('/api/products', { brandId, name: d.get('name'), description: d.get('description') || null })
+              )}
+            >
+              <div className="w-40 space-y-1">
+                <Label>Marca</Label>
+                <Select value={brandId} onValueChange={(value) => setBrandId(value ?? '')}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Marca…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {brands.map((brand) => (
+                      <SelectItem key={brand.id} value={brand.id}>
+                        {brand.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex-1 space-y-1">
+                <Label htmlFor="product-name">Nome</Label>
+                <Input id="product-name" name="name" placeholder="Nome do produto" required />
+              </div>
+              <Button type="submit" disabled={!brandId}>
+                Criar
+              </Button>
+            </form>
+            <ul className="space-y-2 text-sm">
+              {products.map((product) => (
+                <li key={product.id} className="flex items-center justify-between border-t pt-2">
+                  <span>{product.name}</span>
+                  <Button variant="ghost" size="sm" onClick={() => run(() => api.delete(`/api/products/${product.id}`))}>
+                    remover
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Campanhas</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={submit((d) =>
+                api.post('/api/campaigns', {
+                  productId,
+                  name: d.get('name'),
+                  channels: String(d.get('channels') ?? '')
+                    .split(',')
+                    .map((c) => c.trim())
+                    .filter(Boolean)
+                })
+              )}
+            >
+              <div className="w-40 space-y-1">
+                <Label>Produto</Label>
+                <Select value={productId} onValueChange={(value) => setProductId(value ?? '')}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Produto…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {products.map((product) => (
+                      <SelectItem key={product.id} value={product.id}>
+                        {product.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex-1 space-y-1">
+                <Label htmlFor="campaign-name">Nome</Label>
+                <Input id="campaign-name" name="name" placeholder="Nome da campanha" required />
+              </div>
+              <div className="flex-1 space-y-1">
+                <Label htmlFor="campaign-channels">Canais</Label>
+                <Input id="campaign-channels" name="channels" placeholder="tiktok, youtube" />
+              </div>
+              <Button type="submit" disabled={!productId}>
+                Criar
+              </Button>
+            </form>
+            <ul className="space-y-2 text-sm">
+              {campaigns.map((campaign) => (
+                <li key={campaign.id} className="flex items-center justify-between border-t pt-2">
+                  <span>{campaign.name}</span>
+                  <Button variant="ghost" size="sm" onClick={() => run(() => api.delete(`/api/campaigns/${campaign.id}`))}>
+                    remover
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Conteúdos</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={submit((d) =>
+                api.post('/api/contents', { campaignId, title: d.get('title'), format })
+              )}
+            >
+              <div className="w-40 space-y-1">
+                <Label>Campanha</Label>
+                <Select value={campaignId} onValueChange={(value) => setCampaignId(value ?? '')}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Campanha…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {campaigns.map((campaign) => (
+                      <SelectItem key={campaign.id} value={campaign.id}>
+                        {campaign.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex-1 space-y-1">
+                <Label htmlFor="content-title">Título</Label>
+                <Input id="content-title" name="title" placeholder="Título do conteúdo" required />
+              </div>
+              <div className="w-36 space-y-1">
+                <Label>Formato</Label>
+                <Select value={format} onValueChange={(value) => setFormat(value ?? 'video')}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {FORMATS.map((item) => (
+                      <SelectItem key={item} value={item}>
+                        {item}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <Button type="submit" disabled={!campaignId}>
+                Criar
+              </Button>
+            </form>
+            <ul className="space-y-2 text-sm">
+              {contents.map((content) => (
+                <li key={content.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+                  <Link className="font-medium underline-offset-4 hover:underline" href={`/contents/${content.id}`}>
+                    {content.title}
+                  </Link>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="outline">{content.format}</Badge>
+                    <Select
+                      value={content.status}
+                      onValueChange={(value) => {
+                        if (value) run(() => api.patch(`/api/contents/${content.id}`, { status: value }))
+                      }}
+                    >
+                      <SelectTrigger className="h-8 w-32">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {STATUSES.map((status) => (
+                          <SelectItem key={status} value={status}>
+                            {status}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button variant="ghost" size="sm" onClick={() => run(() => api.delete(`/api/contents/${content.id}`))}>
+                      remover
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
       </section>
     </main>
   )

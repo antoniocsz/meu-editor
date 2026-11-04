@@ -1,0 +1,333 @@
+'use client'
+
+import Link from 'next/link'
+import { useParams } from 'next/navigation'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import type { Content, Script, ScriptStatus, Scene } from '@saas/contracts'
+import { api, errorMessage } from '@/lib/api'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+
+const SCRIPT_STATUS: ScriptStatus[] = ['draft', 'review', 'approved']
+
+function ScriptCard({
+  script,
+  onChanged
+}: {
+  script: Script
+  onChanged: () => Promise<void>
+}) {
+  const [editing, setEditing] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const save = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    setError(null)
+    try {
+      await api.patch(`/api/scripts/${script.id}`, {
+        hook: data.get('hook'),
+        body: data.get('body'),
+        cta: data.get('cta')
+      })
+      setEditing(false)
+      await onChanged()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader className="flex-row items-center justify-between gap-2">
+        <CardTitle className="flex items-center gap-2 text-base">
+          Versão {script.version}
+          <Badge variant="outline">{script.status}</Badge>
+        </CardTitle>
+        <div className="flex items-center gap-2">
+          <Select
+            value={script.status}
+            onValueChange={async (value) => {
+              try {
+                await api.patch(`/api/scripts/${script.id}`, { status: value })
+                await onChanged()
+              } catch (err) {
+                setError(errorMessage(err))
+              }
+            }}
+          >
+            <SelectTrigger className="h-8 w-32">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SCRIPT_STATUS.map((status) => (
+                <SelectItem key={status} value={status}>
+                  {status}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button variant="outline" size="sm" onClick={() => setEditing((v) => !v)}>
+            {editing ? 'fechar' : 'editar'}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={async () => {
+              await api.delete(`/api/scripts/${script.id}`)
+              await onChanged()
+            }}
+          >
+            remover
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-2 text-sm">
+        {error ? <p className="text-destructive">{error}</p> : null}
+        {editing ? (
+          <form className="space-y-3" onSubmit={save}>
+            <div className="space-y-1">
+              <Label htmlFor={`hook-${script.id}`}>Hook</Label>
+              <Textarea id={`hook-${script.id}`} name="hook" defaultValue={script.hook} rows={2} />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor={`body-${script.id}`}>Corpo</Label>
+              <Textarea id={`body-${script.id}`} name="body" defaultValue={script.body} rows={6} />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor={`cta-${script.id}`}>CTA</Label>
+              <Textarea id={`cta-${script.id}`} name="cta" defaultValue={script.cta} rows={2} />
+            </div>
+            <Button type="submit">Salvar</Button>
+          </form>
+        ) : (
+          <div className="space-y-2 whitespace-pre-wrap">
+            <p>
+              <span className="text-muted-foreground">Hook: </span>
+              {script.hook || '—'}
+            </p>
+            <p>
+              <span className="text-muted-foreground">Corpo: </span>
+              {script.body || '—'}
+            </p>
+            <p>
+              <span className="text-muted-foreground">CTA: </span>
+              {script.cta || '—'}
+            </p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+export default function ContentPage() {
+  const params = useParams<{ id: string }>()
+  const contentId = params.id
+  const [content, setContent] = useState<Content | null>(null)
+  const [scripts, setScripts] = useState<Script[]>([])
+  const [scenes, setScenes] = useState<Scene[]>([])
+  const [error, setError] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    const [c, s, sc] = await Promise.all([
+      api.get<Content>(`/api/contents/${contentId}`),
+      api.get<Script[]>(`/api/contents/${contentId}/scripts`),
+      api.get<Scene[]>(`/api/contents/${contentId}/scenes`)
+    ])
+    setContent(c)
+    setScripts(s)
+    setScenes(sc)
+  }, [contentId])
+
+  useEffect(() => {
+    load().catch((err) => setError(errorMessage(err)))
+  }, [load])
+
+  const createScript = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = event.currentTarget
+    const data = new FormData(form)
+    setError(null)
+    try {
+      await api.post(`/api/contents/${contentId}/scripts`, {
+        hook: data.get('hook'),
+        body: data.get('body'),
+        cta: data.get('cta')
+      })
+      form.reset()
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  const createScene = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = event.currentTarget
+    const data = new FormData(form)
+    setError(null)
+    try {
+      await api.post(`/api/contents/${contentId}/scenes`, {
+        title: data.get('title'),
+        visual: data.get('visual'),
+        dialogue: data.get('dialogue'),
+        durationSeconds: Number(data.get('durationSeconds') ?? 0)
+      })
+      form.reset()
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  const move = async (index: number, direction: -1 | 1) => {
+    const next = [...scenes]
+    const target = index + direction
+    if (target < 0 || target >= next.length) return
+    const current = next[index]
+    const swap = next[target]
+    if (!current || !swap) return
+    next[index] = swap
+    next[target] = current
+    setError(null)
+    try {
+      await api.request(`/api/contents/${contentId}/scenes/order`, {
+        method: 'PUT',
+        body: JSON.stringify({ ids: next.map((s) => s.id) })
+      })
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  return (
+    <main className="mx-auto max-w-5xl space-y-6 p-6">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <Link className="text-sm text-muted-foreground underline-offset-4 hover:underline" href="/">
+            ← voltar ao estúdio
+          </Link>
+          <h1 className="text-2xl font-semibold tracking-tight">{content?.title ?? 'Conteúdo'}</h1>
+          {content ? (
+            <p className="text-sm text-muted-foreground">
+              {content.format} · <Badge variant="outline">{content.status}</Badge>
+            </p>
+          ) : null}
+        </div>
+      </header>
+
+      {error ? (
+        <p className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive whitespace-pre-wrap">
+          {error}
+        </p>
+      ) : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Roteiro</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <form className="space-y-3" onSubmit={createScript}>
+            <div className="space-y-1">
+              <Label htmlFor="new-hook">Hook</Label>
+              <Textarea id="new-hook" name="hook" rows={2} placeholder="Primeiros segundos" />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="new-body">Corpo</Label>
+              <Textarea id="new-body" name="body" rows={5} placeholder="Desenvolvimento" />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="new-cta">CTA</Label>
+              <Textarea id="new-cta" name="cta" rows={2} placeholder="Chamada para ação" />
+            </div>
+            <Button type="submit">Nova versão</Button>
+          </form>
+
+          <div className="space-y-3">
+            {scripts.map((script) => (
+              <ScriptCard key={script.id} script={script} onChanged={load} />
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Storyboard</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <form className="grid gap-3 md:grid-cols-2" onSubmit={createScene}>
+            <div className="space-y-1 md:col-span-2">
+              <Label htmlFor="scene-title">Título da cena</Label>
+              <Input id="scene-title" name="title" required placeholder="Cena 1" />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="scene-visual">Visual</Label>
+              <Input id="scene-visual" name="visual" placeholder="Plano, referência" />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="scene-duration">Duração (s)</Label>
+              <Input id="scene-duration" name="durationSeconds" type="number" min={0} defaultValue={5} />
+            </div>
+            <div className="space-y-1 md:col-span-2">
+              <Label htmlFor="scene-dialogue">Fala / texto</Label>
+              <Textarea id="scene-dialogue" name="dialogue" rows={2} />
+            </div>
+            <Button className="md:col-span-2" type="submit">
+              Adicionar cena
+            </Button>
+          </form>
+
+          <ol className="space-y-2">
+            {scenes.map((scene, index) => (
+              <li key={scene.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+                <div className="text-sm">
+                  <span className="font-medium">
+                    {scene.position}. {scene.title}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {' '}
+                    · {scene.durationSeconds}s {scene.visual ? `· ${scene.visual}` : ''}
+                  </span>
+                  {scene.dialogue ? (
+                    <p className="text-muted-foreground whitespace-pre-wrap">{scene.dialogue}</p>
+                  ) : null}
+                </div>
+                <div className="flex items-center gap-1">
+                  <Button variant="outline" size="sm" disabled={index === 0} onClick={() => move(index, -1)}>
+                    ↑
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={index === scenes.length - 1}
+                    onClick={() => move(index, 1)}
+                  >
+                    ↓
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={async () => {
+                      await api.delete(`/api/scenes/${scene.id}`)
+                      await load()
+                    }}
+                  >
+                    remover
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </CardContent>
+      </Card>
+    </main>
+  )
+}

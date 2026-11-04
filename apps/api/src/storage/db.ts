@@ -81,5 +81,32 @@ function migrate(db: Db) {
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_contents_campaign ON contents(campaign_id);
+
+    CREATE TABLE IF NOT EXISTS scripts (
+      id TEXT PRIMARY KEY,
+      content_id TEXT NOT NULL REFERENCES contents(id) ON DELETE CASCADE,
+      version INTEGER NOT NULL,
+      hook TEXT NOT NULL DEFAULT '',
+      body TEXT NOT NULL DEFAULT '',
+      cta TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'draft',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(content_id, version)
+    );
+    CREATE INDEX IF NOT EXISTS idx_scripts_content ON scripts(content_id);
+
+    CREATE TABLE IF NOT EXISTS scenes (
+      id TEXT PRIMARY KEY,
+      content_id TEXT NOT NULL REFERENCES contents(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      visual TEXT NOT NULL DEFAULT '',
+      dialogue TEXT NOT NULL DEFAULT '',
+      duration_seconds INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_scenes_content ON scenes(content_id, position);
   `)
 }

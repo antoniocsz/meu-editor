@@ -4,6 +4,7 @@ import { NotFoundError } from '@saas/contracts'
 import type { Db } from './storage'
 import { openDb } from './storage'
 import { registerStudioRoutes } from './modules/studio/routes'
+import { registerWritingRoutes } from './modules/writing/routes'
 
 export interface BuildAppOptions {
   db?: Db
@@ -26,6 +27,7 @@ export function buildApp(options: BuildAppOptions = {}) {
 
   app.get('/health', async () => ({ status: 'ok' }))
   registerStudioRoutes(app, db)
+  registerWritingRoutes(app, db)
 
   if (!options.db) {
     app.addHook('onClose', async () => {
