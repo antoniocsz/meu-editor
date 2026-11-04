@@ -10,6 +10,7 @@
     "dev": "turbo dev",
     "build": "turbo build",
     "test": "turbo test",
+    "test:e2e": "pnpm --filter @saas/app-api exec tsx ../../tests/e2e/studio-flow.ts",
     "typecheck": "turbo typecheck",
     "lint": "turbo lint",
     "harness": "node scripts/harness/bin/harness.js"
