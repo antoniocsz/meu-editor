@@ -150,5 +150,12 @@ function migrate(db: Db) {
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_agent_runs_content ON agent_runs(content_id);
+
+    CREATE TABLE IF NOT EXISTS video_projects (
+      id TEXT PRIMARY KEY,
+      content_id TEXT NOT NULL UNIQUE REFERENCES contents(id) ON DELETE CASCADE,
+      config_json TEXT NOT NULL DEFAULT '{}',
+      updated_at TEXT NOT NULL
+    );
   `)
 }

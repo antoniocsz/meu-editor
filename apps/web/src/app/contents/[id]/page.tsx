@@ -228,6 +228,12 @@ export default function ContentPage() {
                 >
                   Thumbnails
                 </Link>
+                <Link
+                  className="inline-flex h-8 items-center rounded-md border border-input bg-background px-3 text-xs font-medium hover:bg-accent hover:text-accent-foreground"
+                  href={`/contents/${contentId}/videos`}
+                >
+                  Vídeo
+                </Link>
               </div>
             </>
           ) : null}
