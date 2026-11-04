@@ -2,12 +2,14 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import type { Asset } from '@saas/contracts'
+import type { Asset, ImageGenerateResult, ImageProviderInfo } from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
 
 function humanSize(bytes: number) {
@@ -20,6 +22,10 @@ export default function AssetsPage() {
   const [assets, setAssets] = useState<Asset[]>([])
   const [error, setError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
+  const [providers, setProviders] = useState<ImageProviderInfo[]>([])
+  const [provider, setProvider] = useState('manual')
+  const [prompt, setPrompt] = useState('')
+  const [generating, setGenerating] = useState(false)
 
   const load = useCallback(async () => {
     setAssets(await api.get<Asset[]>('/api/assets'))
@@ -27,7 +33,32 @@ export default function AssetsPage() {
 
   useEffect(() => {
     load().catch((err) => setError(errorMessage(err)))
+    api.get<ImageProviderInfo[]>('/api/image-providers').then(setProviders).catch(() => {})
   }, [load])
+
+  const generate = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setError(null)
+    setGenerating(true)
+    try {
+      const result = await api.post<ImageGenerateResult>('/api/image-providers/generate', {
+        provider,
+        prompt,
+        width: 1080,
+        height: 1920
+      })
+      if (result.status === 'done') {
+        setPrompt('')
+        await load()
+      } else {
+        setError(result.message ?? 'provider indisponível')
+      }
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setGenerating(false)
+    }
+  }
 
   const upload = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -80,6 +111,38 @@ export default function AssetsPage() {
           {error}
         </p>
       ) : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Gerar imagem</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form className="flex flex-wrap items-end gap-3" onSubmit={generate}>
+            <div className="w-56 space-y-1">
+              <Label>Provider</Label>
+              <Select value={provider} onValueChange={(value) => value && setProvider(value)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {providers.map((item) => (
+                    <SelectItem key={item.id} value={item.id} disabled={!item.available}>
+                      {item.name} {item.available ? '' : '(não configurado)'}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex-1 space-y-1">
+              <Label htmlFor="gen-prompt">Prompt / conceito</Label>
+              <Textarea id="gen-prompt" rows={2} value={prompt} onChange={(event) => setPrompt(event.target.value)} />
+            </div>
+            <Button type="submit" disabled={generating || !prompt}>
+              {generating ? 'gerando…' : 'Gerar'}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

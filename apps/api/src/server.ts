@@ -11,6 +11,7 @@ import { registerThumbnailRoutes } from './modules/assets/thumbnails.routes'
 import { registerOrchestrationRoutes } from './modules/orchestration/routes'
 import { registerVideoRoutes } from './modules/video/routes'
 import { registerRenderRoutes } from './modules/render/routes'
+import { registerProviderRoutes } from './modules/providers/routes'
 
 export interface BuildAppOptions {
   db?: Db
@@ -40,6 +41,7 @@ export function buildApp(options: BuildAppOptions = {}) {
   registerOrchestrationRoutes(app, db)
   registerVideoRoutes(app, db)
   registerRenderRoutes(app, db)
+  registerProviderRoutes(app, db)
 
   if (!options.db) {
     app.addHook('onClose', async () => {
