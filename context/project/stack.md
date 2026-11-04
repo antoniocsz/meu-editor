@@ -1,25 +1,43 @@
-# Stack
+# Stack — meu-editor
 
-> Preencher via context-interview. A stack é específica do projeto/perfil.
+Decidida no Bloco 6 da context-interview (single-user, local-first).
 
-## Linguagem e runtime
+## Base
 
-- [ex.: Node.js 22 / Python 3.12 / GDScript]
+- **Linguagem/runtime:** TypeScript + Node.js 22
+- **Monorepo:** pnpm workspaces + Turborepo (já gerado pelo perfil `web`)
+- **Web:** Next.js (App Router) em `apps/web`
+- **API:** Fastify em `apps/api`
+- **Contratos:** `packages/contracts` (+ `packages/api-client`)
 
-## Framework / plataforma
+## Dados e mídia
 
-- [ex.: Next.js, Fastify, Expo, Godot, nenhum]
+- **Metadados:** SQLite local (`.harness`/data dir do app) — sem blobs no banco.
+- **Assets:** filesystem (`data/projects/<id>/assets`) versionado fora do git.
+- **Vídeo:** preview leve no browser; **render no servidor com FFmpeg**.
+- **Jobs:** fila local persistida (SQLite) para render/geração.
 
-## Testes e lint
+## IA / orquestração
 
-- Testes: [comando/framework]
-- Lint/format: [comando]
+- **Orquestrador:** OpenCode (SDK/server) com skills especialistas do projeto.
+- **Modelos:** `opencode-go/glm-5.3-flash` (copy/roteiro/planejamento) e
+  `opencode-go/mimo-v2.6-flash` (multimodal/variações).
+- **Skills iniciais:** roteirista, diretor de arte, thumbnail designer, estrategista social,
+  planejador de campanha.
 
-## Dados e infraestrutura
+## Imagem
 
-- Banco: [se houver]
-- Deploy/ambiente: [ver runbook.md]
+- Interface de provider plugável (**upload/manual primeiro**).
+- Adaptadores previstos: OpenAI Images, Gemini/Imagen, ComfyUI local.
+- Canvas de edição/variação no web.
+
+## Export
+
+- Formatos: 9:16, 16:9, 1:1.
+- Pacote: vídeo/imagem + legenda/hashtags/metadados por plataforma (export-only).
 
 ## Restrições
 
-- [performance, plataforma, compatibilidade, licenças]
+- Single-user, local-first, sem login/tenancy.
+- Sem multi-trilha/NLE no MVP.
+- Sem publicação direta nas redes no MVP.
