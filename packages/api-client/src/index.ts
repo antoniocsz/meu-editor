@@ -24,7 +24,9 @@ export function createApiClient(options: ApiClientOptions) {
     }
     const res = await fetch(`${options.baseUrl}${path}`, { ...init, headers })
     if (!res.ok) throw new ApiError(res.status, await res.text())
-    return res.json() as Promise<T>
+    if (res.status === 204) return undefined as T
+    const text = await res.text()
+    return (text ? JSON.parse(text) : undefined) as T
   }
 
   return {

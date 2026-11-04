@@ -16,3 +16,5 @@ kanban.html
 *.tsbuildinfo
 
 data/
+
+.next/

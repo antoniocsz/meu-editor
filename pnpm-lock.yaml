@@ -60,6 +60,12 @@ importers:
 
   apps/web:
     dependencies:
+      '@saas/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
+      '@saas/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@tanstack/react-query':
         specifier: ^5.0.0
         version: 5.105.3(@types/react@19.3.0)(react@19.3.1)

@@ -9,7 +9,13 @@
 - `apps/web/src/app/`
 - `apps/web/src/components/`
 - `apps/web/src/lib/`
+- `apps/web/package.json`
+- `apps/web/next.config.ts`
+- `apps/web/tsconfig.json`
+- `apps/web/next-env.d.ts`
+- `.gitignore`
 - `packages/api-client/src/`
+- `pnpm-lock.yaml`
 ## Depende de: [ ] `01-studio-core.md`
 ## O que criar:
 - Layout de navegação (campanhas, conteúdos, assets, thumbnails, vídeos).
@@ -19,3 +25,8 @@
 - [ ] estados de loading/erro
 ## Ao terminar: rodar `pnpm harness finish 02-web-shell.md --handoff "<resumo>"`
 ## Complexidade: média
+
+## Baseline (git)
+- apps/web/next.config.ts
+- apps/web/package.json
+- packages/api-client/src/index.ts
