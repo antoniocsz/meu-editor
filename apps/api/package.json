@@ -9,8 +9,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "fastify": "^5.0.0",
-    "ioredis": "^5.0.0"
+    "@saas/contracts": "workspace:*",
+    "fastify": "^5.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

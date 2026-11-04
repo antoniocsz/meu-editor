@@ -1,10 +1,46 @@
-import Fastify from 'fastify'
+import Fastify, { type FastifyError } from 'fastify'
+import { pathToFileURL } from 'node:url'
+import { NotFoundError } from '@saas/contracts'
+import type { Db } from './storage'
+import { openDb } from './storage'
+import { registerStudioRoutes } from './modules/studio/routes'
 
-export function buildApp() {
+export interface BuildAppOptions {
+  db?: Db
+  dbPath?: string
+}
+
+export function buildApp(options: BuildAppOptions = {}) {
+  const db = options.db ?? openDb(options.dbPath)
   const app = Fastify({ logger: false })
+
+  app.setErrorHandler((err: FastifyError, _req, reply) => {
+    if (err instanceof NotFoundError) {
+      return reply.code(404).send({ error: err.message })
+    }
+    if (err.validation) {
+      return reply.code(400).send({ error: err.message })
+    }
+    return reply.code(500).send({ error: 'erro interno' })
+  })
+
   app.get('/health', async () => ({ status: 'ok' }))
+  registerStudioRoutes(app, db)
+
+  if (!options.db) {
+    app.addHook('onClose', async () => {
+      db.close()
+    })
+  }
+
   return app
 }
 
-const port = Number(process.env.PORT ?? 3000)
-buildApp().listen({ port, host: '0.0.0.0' })
+const isMain = process.argv[1] ? import.meta.url === pathToFileURL(process.argv[1]).href : false
+
+if (isMain) {
+  const port = Number(process.env.PORT ?? 3000)
+  buildApp()
+    .listen({ port, host: '127.0.0.1' })
+    .then(() => process.stdout.write(`API em http://127.0.0.1:${port}\n`))
+}

@@ -28,3 +28,5 @@ export interface DomainEvent {
 export interface EventBus {
   publish(event: DomainEvent): Promise<void>
 }
+
+export * from './studio'
