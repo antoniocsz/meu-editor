@@ -1,0 +1,14 @@
+node_modules/
+dist/
+packages/database/src/generated/
+.turbo/
+.env
+.env.*
+!.env.example
+*.log
+.harness/
+
+.tmp/
+.worktrees/
+coverage/
+kanban.html
