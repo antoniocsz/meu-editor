@@ -1,10 +1,12 @@
 import Fastify, { type FastifyError } from 'fastify'
+import multipart from '@fastify/multipart'
 import { pathToFileURL } from 'node:url'
 import { NotFoundError } from '@saas/contracts'
 import type { Db } from './storage'
 import { openDb } from './storage'
 import { registerStudioRoutes } from './modules/studio/routes'
 import { registerWritingRoutes } from './modules/writing/routes'
+import { registerAssetsRoutes } from './modules/assets/routes'
 
 export interface BuildAppOptions {
   db?: Db
@@ -26,8 +28,10 @@ export function buildApp(options: BuildAppOptions = {}) {
   })
 
   app.get('/health', async () => ({ status: 'ok' }))
+  app.register(multipart, { limits: { fileSize: 50 * 1024 * 1024 } })
   registerStudioRoutes(app, db)
   registerWritingRoutes(app, db)
+  registerAssetsRoutes(app, db)
 
   if (!options.db) {
     app.addHook('onClose', async () => {

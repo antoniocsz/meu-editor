@@ -1,0 +1,143 @@
+'use client'
+
+import Link from 'next/link'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import type { Asset } from '@saas/contracts'
+import { api, errorMessage } from '@/lib/api'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+
+function humanSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
+export default function AssetsPage() {
+  const [assets, setAssets] = useState<Asset[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [uploading, setUploading] = useState(false)
+
+  const load = useCallback(async () => {
+    setAssets(await api.get<Asset[]>('/api/assets'))
+  }, [])
+
+  useEffect(() => {
+    load().catch((err) => setError(errorMessage(err)))
+  }, [load])
+
+  const upload = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = event.currentTarget
+    const data = new FormData(form)
+    const file = data.get('file')
+    if (!(file instanceof File) || file.size === 0) {
+      setError('selecione um arquivo')
+      return
+    }
+    setError(null)
+    setUploading(true)
+    try {
+      const response = await fetch('/api/assets', { method: 'POST', body: data })
+      if (!response.ok) throw new Error(await response.text())
+      form.reset()
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const remove = async (id: string) => {
+    setError(null)
+    try {
+      await api.delete(`/api/assets/${id}`)
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+
+  return (
+    <main className="mx-auto max-w-7xl space-y-6 p-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <Link className="text-sm text-muted-foreground underline-offset-4 hover:underline" href="/">
+            ← voltar ao estúdio
+          </Link>
+          <h1 className="text-2xl font-semibold tracking-tight">Assets</h1>
+          <p className="text-sm text-muted-foreground">Imagens, vídeos, áudios e documentos locais</p>
+        </div>
+        <Badge variant="outline">{assets.length} assets</Badge>
+      </header>
+
+      {error ? (
+        <p className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive whitespace-pre-wrap">
+          {error}
+        </p>
+      ) : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Novo asset</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form className="flex flex-wrap items-end gap-3" onSubmit={upload}>
+            <div className="flex-1 space-y-1">
+              <Label htmlFor="asset-file">Arquivo</Label>
+              <Input id="asset-file" name="file" type="file" required />
+            </div>
+            <div className="w-56 space-y-1">
+              <Label htmlFor="asset-tags">Tags</Label>
+              <Input id="asset-tags" name="tags" placeholder="capa, thumbnail" />
+            </div>
+            <Button type="submit" disabled={uploading}>
+              {uploading ? 'enviando…' : 'Enviar'}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {assets.map((asset) => (
+          <Card key={asset.id}>
+            <CardHeader className="flex-row items-center justify-between gap-2">
+              <CardTitle className="truncate text-base">{asset.name}</CardTitle>
+              <Badge variant="outline">{asset.kind}</Badge>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {asset.kind === 'image' || asset.kind === 'thumbnail' ? (
+                <img
+                  src={`/api/assets/${asset.id}/file`}
+                  alt={asset.name}
+                  className="h-40 w-full rounded-md border object-cover"
+                />
+              ) : (
+                <div className="flex h-40 items-center justify-center rounded-md border text-sm text-muted-foreground">
+                  sem preview
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <span>{humanSize(asset.size)}</span>
+                <span>·</span>
+                <span>{asset.mime}</span>
+                {asset.tags.map((tag) => (
+                  <Badge key={tag} variant="secondary">
+                    {tag}
+                  </Badge>
+                ))}
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => remove(asset.id)}>
+                remover
+              </Button>
+            </CardContent>
+          </Card>
+        ))}
+      </section>
+    </main>
+  )
+}

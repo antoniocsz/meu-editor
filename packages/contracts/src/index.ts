@@ -31,3 +31,4 @@ export interface EventBus {
 
 export * from './studio'
 export * from './writing'
+export * from './assets'

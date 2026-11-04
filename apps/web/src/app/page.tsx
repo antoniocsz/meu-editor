@@ -84,6 +84,12 @@ export default function StudioPage() {
           {brands.length} marcas · {products.length} produtos · {campaigns.length} campanhas ·{' '}
           {contents.length} conteúdos
         </Badge>
+        <Link
+          href="/assets"
+          className="inline-flex h-9 items-center rounded-md border border-input bg-background px-4 text-sm font-medium shadow-xs hover:bg-accent hover:text-accent-foreground"
+        >
+          Assets
+        </Link>
       </header>
 
       {error ? (

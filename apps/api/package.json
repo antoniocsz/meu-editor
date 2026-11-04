@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fastify/multipart": "^10.1.7",
     "@saas/contracts": "workspace:*",
     "fastify": "^5.0.0"
   },

@@ -108,5 +108,22 @@ function migrate(db: Db) {
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_scenes_content ON scenes(content_id, position);
+
+    CREATE TABLE IF NOT EXISTS assets (
+      id TEXT PRIMARY KEY,
+      content_id TEXT REFERENCES contents(id) ON DELETE SET NULL,
+      name TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      mime TEXT NOT NULL,
+      size INTEGER NOT NULL,
+      width INTEGER,
+      height INTEGER,
+      duration_seconds INTEGER,
+      tags_json TEXT NOT NULL DEFAULT '[]',
+      file_name TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_assets_content ON assets(content_id);
   `)
 }
