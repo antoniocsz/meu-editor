@@ -216,9 +216,19 @@ export default function ContentPage() {
           </Link>
           <h1 className="text-2xl font-semibold tracking-tight">{content?.title ?? 'Conteúdo'}</h1>
           {content ? (
-            <p className="text-sm text-muted-foreground">
-              {content.format} · <Badge variant="outline">{content.status}</Badge>
-            </p>
+            <>
+              <p className="text-sm text-muted-foreground">
+                {content.format} · <Badge variant="outline">{content.status}</Badge>
+              </p>
+              <div className="mt-2 flex gap-2">
+                <Link
+                  className="inline-flex h-8 items-center rounded-md border border-input bg-background px-3 text-xs font-medium hover:bg-accent hover:text-accent-foreground"
+                  href={`/contents/${contentId}/thumbnails`}
+                >
+                  Thumbnails
+                </Link>
+              </div>
+            </>
           ) : null}
         </div>
       </header>

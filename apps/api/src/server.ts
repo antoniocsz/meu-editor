@@ -7,6 +7,7 @@ import { openDb } from './storage'
 import { registerStudioRoutes } from './modules/studio/routes'
 import { registerWritingRoutes } from './modules/writing/routes'
 import { registerAssetsRoutes } from './modules/assets/routes'
+import { registerThumbnailRoutes } from './modules/assets/thumbnails.routes'
 
 export interface BuildAppOptions {
   db?: Db
@@ -32,6 +33,7 @@ export function buildApp(options: BuildAppOptions = {}) {
   registerStudioRoutes(app, db)
   registerWritingRoutes(app, db)
   registerAssetsRoutes(app, db)
+  registerThumbnailRoutes(app, db)
 
   if (!options.db) {
     app.addHook('onClose', async () => {
