@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import type { Content, Script, ScriptStatus, Scene } from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
+import { AgentPanel } from './agent-panel'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -267,6 +268,8 @@ export default function ContentPage() {
           </div>
         </CardContent>
       </Card>
+
+      <AgentPanel contentId={contentId} />
 
       <Card>
         <CardHeader>

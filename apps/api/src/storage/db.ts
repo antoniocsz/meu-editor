@@ -137,5 +137,18 @@ function migrate(db: Db) {
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_thumbnails_content ON thumbnails(content_id);
+
+    CREATE TABLE IF NOT EXISTS agent_runs (
+      id TEXT PRIMARY KEY,
+      content_id TEXT REFERENCES contents(id) ON DELETE SET NULL,
+      skill TEXT NOT NULL,
+      model TEXT NOT NULL,
+      prompt TEXT NOT NULL,
+      output TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL,
+      error TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_agent_runs_content ON agent_runs(content_id);
   `)
 }
