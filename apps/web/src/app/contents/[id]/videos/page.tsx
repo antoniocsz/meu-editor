@@ -3,7 +3,15 @@
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
-import type { Asset, VideoCaption, VideoClip, VideoOverlay, VideoProject } from '@saas/contracts'
+import type {
+  Asset,
+  RenderFormat,
+  RenderJob,
+  VideoCaption,
+  VideoClip,
+  VideoOverlay,
+  VideoProject
+} from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
 import { PreviewPlayer } from '@/components/timeline/preview-player'
 import { Badge } from '@/components/ui/badge'
@@ -36,6 +44,24 @@ export default function VideoPage() {
   const [assetId, setAssetId] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  const [format, setFormat] = useState<RenderFormat>('9:16')
+  const [jobs, setJobs] = useState<RenderJob[]>([])
+
+  const loadJobs = useCallback(async () => {
+    setJobs(await api.get<RenderJob[]>(`/api/render-jobs?contentId=${contentId}`))
+  }, [contentId])
+
+  useEffect(() => {
+    loadJobs().catch((err) => setError(errorMessage(err)))
+  }, [loadJobs])
+
+  useEffect(() => {
+    if (!jobs.some((job) => job.status === 'queued' || job.status === 'running')) return
+    const timer = setInterval(() => {
+      loadJobs().catch(() => {})
+    }, 2000)
+    return () => clearInterval(timer)
+  }, [jobs, loadJobs])
 
   const load = useCallback(async () => {
     const [p, v, a] = await Promise.all([
@@ -80,6 +106,18 @@ export default function VideoPage() {
     next[index] = next[target]!
     next[target] = current
     set({ clips: next })
+  }
+
+  const render = async () => {
+    setError(null)
+    setMessage(null)
+    try {
+      await api.post(`/api/contents/${contentId}/render`, { format })
+      await loadJobs()
+      setMessage('render iniciado/atualizado')
+    } catch (err) {
+      setError(errorMessage(err))
+    }
   }
 
   const save = async () => {
@@ -264,6 +302,55 @@ export default function VideoPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Exportar</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="w-40 space-y-1">
+              <Label>Formato</Label>
+              <Select value={format} onValueChange={(value) => value && setFormat(value as RenderFormat)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="9:16">9:16 (vertical)</SelectItem>
+                  <SelectItem value="16:9">16:9 (horizontal)</SelectItem>
+                  <SelectItem value="1:1">1:1 (quadrado)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <Button onClick={render} disabled={project.clips.length === 0}>
+              Renderizar
+            </Button>
+          </div>
+
+          {jobs.length === 0 ? <p className="text-sm text-muted-foreground">nenhum render ainda</p> : null}
+          {jobs.map((job) => (
+            <div key={job.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-xs">
+              <span className="flex items-center gap-2">
+                <Badge variant="outline">{job.format}</Badge>
+                <span className={job.status === 'done' ? 'text-emerald-500' : job.status === 'error' ? 'text-destructive' : ''}>
+                  {job.status}
+                </span>
+                {job.error ? <span className="text-destructive">{job.error.slice(0, 120)}</span> : null}
+              </span>
+              {job.status === 'done' ? (
+                <span className="flex gap-3">
+                  <a className="underline" href={`/api/render-jobs/${job.id}/file`} target="_blank" rel="noreferrer">
+                    baixar mp4
+                  </a>
+                  <a className="underline" href={`/api/render-jobs/${job.id}/package`} target="_blank" rel="noreferrer">
+                    pacote json
+                  </a>
+                </span>
+              ) : null}
+            </div>
+          ))}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

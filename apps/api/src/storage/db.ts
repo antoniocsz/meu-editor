@@ -157,5 +157,17 @@ function migrate(db: Db) {
       config_json TEXT NOT NULL DEFAULT '{}',
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS render_jobs (
+      id TEXT PRIMARY KEY,
+      content_id TEXT NOT NULL REFERENCES contents(id) ON DELETE CASCADE,
+      format TEXT NOT NULL,
+      status TEXT NOT NULL,
+      output_path TEXT,
+      error TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_render_jobs_content ON render_jobs(content_id);
   `)
 }

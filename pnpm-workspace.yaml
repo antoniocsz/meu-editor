@@ -14,3 +14,4 @@ allowBuilds:
   prisma: true
   esbuild: true
   sharp: true
+  ffmpeg-static: true
