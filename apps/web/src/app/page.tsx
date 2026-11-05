@@ -1,15 +1,24 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, ArrowRight } from 'lucide-react'
-import type { Brand, Campaign, Content, ContentStatus, Product } from '@saas/contracts'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { AlertTriangle, ArrowRight, ChevronDown, Loader2, Tags } from 'lucide-react'
+import type {
+  Brand,
+  Campaign,
+  Content,
+  ContentFormat,
+  ContentStatus,
+  Product
+} from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
 import { CreateWizard } from '@/components/create-wizard'
 import { Onboarding } from '@/components/onboarding'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Field, FieldAction } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -26,9 +35,20 @@ const STATUS_LABEL: Record<ContentStatus, string> = {
   exported: 'exportado'
 }
 
-function confirmDelete(name: string, cascades: string[] = []): boolean {
-  const impact = cascades.length ? `\n\nTambém serão apagados:\n- ${cascades.join('\n- ')}` : ''
-  return window.confirm(`Remover "${name}"?${impact}\n\nEssa ação não pode ser desfeita.`)
+const FORMATS: ContentFormat[] = ['video', 'image', 'thumbnail', 'carousel', 'post']
+const FORMAT_LABEL: Record<ContentFormat, string> = {
+  video: 'vídeo',
+  image: 'imagem',
+  thumbnail: 'thumbnail',
+  carousel: 'carrossel',
+  post: 'post'
+}
+
+function confirmDelete(name: string, consequences: string[] = []): boolean {
+  const detail = consequences.length
+    ? `\n\n${consequences.map((item) => `- ${item}`).join('\n')}`
+    : ''
+  return window.confirm(`Remover "${name}"?${detail}\n\nEssa ação não pode ser desfeita.`)
 }
 
 function EmptyState({ children }: { children: React.ReactNode }) {
@@ -56,6 +76,9 @@ export default function StudioPage() {
   const [contents, setContents] = useState<Content[]>([])
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [format, setFormat] = useState<ContentFormat>('video')
+  const [creating, setCreating] = useState(false)
+  const [created, setCreated] = useState<{ id: string; title: string } | null>(null)
 
   const load = useCallback(async () => {
     const [b, p, c, co] = await Promise.all([
@@ -86,32 +109,44 @@ export default function StudioPage() {
     }
   }
 
+  const createEdition = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = event.currentTarget
+    const title = String(new FormData(form).get('title') ?? '').trim()
+    if (!title) return
+    setError(null)
+    setCreating(true)
+    setCreated(null)
+    try {
+      const content = await api.post<Content>('/api/contents', { title, format })
+      form.reset()
+      await load()
+      setCreated({ id: content.id, title: content.title })
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setCreating(false)
+    }
+  }
+
   return (
     <main className="mx-auto max-w-7xl space-y-6 p-6">
-      <header className="space-y-4">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Estúdio</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Edições</h1>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Crie uma marca, um produto, uma campanha e o conteúdo. Depois abra o conteúdo para
-            escrever o roteiro, montar a thumbnail e renderizar o vídeo.
+            Abra uma edição para escrever o roteiro e gerar assets, ou crie uma nova só com título
+            e formato. Marca, produto e campanha são contexto opcional.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2" aria-label="Resumo do estúdio">
-          <Badge variant="secondary">{brands.length} marcas</Badge>
-          <Badge variant="secondary">{products.length} produtos</Badge>
-          <Badge variant="secondary">{campaigns.length} campanhas</Badge>
-          <Badge variant="secondary">{contents.length} conteúdos</Badge>
-        </div>
+        {loading ? null : (
+          <Badge variant="secondary">
+            {contents.length} {contents.length === 1 ? 'edição' : 'edições'}
+          </Badge>
+        )}
       </header>
 
-      <Onboarding
-        counts={{
-          brands: brands.length,
-          products: products.length,
-          campaigns: campaigns.length,
-          contents: contents.length
-        }}
-      />
+      <Onboarding />
 
       {error ? (
         <div
@@ -126,188 +161,128 @@ export default function StudioPage() {
         </div>
       ) : null}
 
-      {loading ? (
-        <Card>
-          <CardContent className="pt-6">
+      <Card>
+        <CardHeader>
+          <div className="space-y-1">
+            <CardTitle className="text-base">Nova edição</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Um passo: só título e formato. Abra em seguida para escrever o roteiro.
+            </p>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <form
+            className="grid gap-3 md:grid-cols-[minmax(0,1fr)_12rem_auto]"
+            onSubmit={createEdition}
+          >
+            <Field
+              htmlFor="edition-title"
+              label="Título"
+              hint="Aparece na lista e no arquivo exportado."
+            >
+              <Input
+                id="edition-title"
+                name="title"
+                placeholder="Ex.: 3 erros que matam seu roteiro"
+                required
+              />
+            </Field>
+            <Field htmlFor="edition-format" label="Formato" hint="Define proporção e uso da peça.">
+              <Select
+                value={format}
+                onValueChange={(value) => value && setFormat(value as ContentFormat)}
+                items={FORMATS.map((item) => ({ value: item, label: FORMAT_LABEL[item] }))}
+              >
+                <SelectTrigger id="edition-format" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {FORMATS.map((item) => (
+                    <SelectItem key={item} value={item}>
+                      {FORMAT_LABEL[item]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <FieldAction>
+              <Button type="submit" disabled={creating}>
+                {creating ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+                {creating ? 'Criando…' : 'Criar edição'}
+              </Button>
+            </FieldAction>
+          </form>
+
+          {created ? (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3"
+            >
+              <p className="text-sm">
+                <span className="font-medium">“{created.title}” criada.</span>{' '}
+                <span className="text-muted-foreground">Abra para escrever o roteiro.</span>
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link href={`/contents/${created.id}`} className={buttonVariants({ size: 'sm' })}>
+                  Abrir edição
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </Link>
+                <Button variant="ghost" size="sm" onClick={() => setCreated(null)}>
+                  Fechar
+                </Button>
+              </div>
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center justify-between text-base">
+            Edições
+            <Badge variant="secondary">{contents.length}</Badge>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
             <ListSkeleton />
-          </CardContent>
-        </Card>
-      ) : (
-        <CreateWizard
-          brands={brands}
-          products={products}
-          campaigns={campaigns}
-          counts={{
-            brands: brands.length,
-            products: products.length,
-            campaigns: campaigns.length,
-            contents: contents.length
-          }}
-          onChanged={load}
-        />
-      )}
-
-      <section className="grid gap-4 md:grid-cols-2">
-        <Card id="card-brands" className="scroll-mt-20">
-          <CardHeader>
-            <CardTitle className="flex items-center justify-between text-base">
-              Marcas
-              <Badge variant="secondary">{brands.length}</Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <ListSkeleton />
-            ) : brands.length === 0 ? (
-              <EmptyState>Nenhuma marca. Use o passo 1 acima para criar a primeira.</EmptyState>
-            ) : (
-              <ul className="divide-y text-sm">
-                {brands.map((brand) => (
-                  <li key={brand.id} className="flex items-center justify-between gap-2 py-2">
-                    <span>{brand.name}</span>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        const brandProducts = products.filter((p) => p.brandId === brand.id)
-                        const brandCampaigns = campaigns.filter((c) =>
-                          brandProducts.some((p) => p.id === c.productId)
-                        )
-                        const brandContents = contents.filter((c) =>
-                          brandCampaigns.some((campaign) => campaign.id === c.campaignId)
-                        )
-                        if (
-                          !confirmDelete(brand.name, [
-                            `${brandProducts.length} produto(s)`,
-                            `${brandCampaigns.length} campanha(s)`,
-                            `${brandContents.length} conteúdo(s)`
-                          ])
-                        )
-                          return
-                        removeItem(() => api.delete(`/api/brands/${brand.id}`))
-                      }}
-                      className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                    >
-                      Remover
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card id="card-products" className="scroll-mt-20">
-          <CardHeader>
-            <CardTitle className="flex items-center justify-between text-base">
-              Produtos
-              <Badge variant="secondary">{products.length}</Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <ListSkeleton />
-            ) : products.length === 0 ? (
-              <EmptyState>Nenhum produto. Use o passo 2 acima para criar o primeiro.</EmptyState>
-            ) : (
-              <ul className="divide-y text-sm">
-                {products.map((product) => (
-                  <li key={product.id} className="flex items-center justify-between gap-2 py-2">
-                    <span>{product.name}</span>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        const productCampaigns = campaigns.filter((c) => c.productId === product.id)
-                        const productContents = contents.filter((c) =>
-                          productCampaigns.some((campaign) => campaign.id === c.campaignId)
-                        )
-                        if (
-                          !confirmDelete(product.name, [
-                            `${productCampaigns.length} campanha(s)`,
-                            `${productContents.length} conteúdo(s)`
-                          ])
-                        )
-                          return
-                        removeItem(() => api.delete(`/api/products/${product.id}`))
-                      }}
-                      className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                    >
-                      Remover
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card id="card-campaigns" className="scroll-mt-20">
-          <CardHeader>
-            <CardTitle className="flex items-center justify-between text-base">
-              Campanhas
-              <Badge variant="secondary">{campaigns.length}</Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <ListSkeleton />
-            ) : campaigns.length === 0 ? (
-              <EmptyState>Nenhuma campanha. Use o passo 3 acima para criar a primeira.</EmptyState>
-            ) : (
-              <ul className="divide-y text-sm">
-                {campaigns.map((campaign) => (
-                  <li key={campaign.id} className="flex items-center justify-between gap-2 py-2">
-                    <span>{campaign.name}</span>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        const campaignContents = contents.filter((c) => c.campaignId === campaign.id)
-                        if (!confirmDelete(campaign.name, [`${campaignContents.length} conteúdo(s)`])) return
-                        removeItem(() => api.delete(`/api/campaigns/${campaign.id}`))
-                      }}
-                      className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                    >
-                      Remover
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card id="card-contents" className="scroll-mt-20">
-          <CardHeader>
-            <CardTitle className="flex items-center justify-between text-base">
-              Conteúdos
-              <Badge variant="secondary">{contents.length}</Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <ListSkeleton />
-            ) : contents.length === 0 ? (
-              <EmptyState>Nenhum conteúdo. Use o passo 4 acima para criar o primeiro.</EmptyState>
-            ) : (
-              <ul className="divide-y text-sm">
-                {contents.map((content) => (
-                  <li key={content.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+          ) : contents.length === 0 ? (
+            <EmptyState>
+              Nenhuma edição ainda. Crie a primeira acima — só precisa de título e formato.
+            </EmptyState>
+          ) : (
+            <ul className="divide-y text-sm">
+              {contents.map((content) => {
+                const campaign = campaigns.find((item) => item.id === content.campaignId)
+                return (
+                  <li
+                    key={content.id}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5"
+                  >
                     <Link
-                      className="font-medium underline-offset-4 hover:underline"
                       href={`/contents/${content.id}`}
+                      className="min-w-0 flex-1 truncate rounded-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       {content.title}
                     </Link>
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="outline">{content.format}</Badge>
+                      <Badge variant="outline">{FORMAT_LABEL[content.format]}</Badge>
+                      <span className="max-w-40 truncate text-xs text-muted-foreground">
+                        {campaign?.name ?? 'sem campanha'}
+                      </span>
                       <Select
                         value={content.status}
                         onValueChange={(value) => {
-                          if (value) removeItem(() => api.patch(`/api/contents/${content.id}`, { status: value }))
+                          if (value) {
+                            removeItem(() =>
+                              api.patch(`/api/contents/${content.id}`, { status: value })
+                            )
+                          }
                         }}
-                        items={STATUSES.map((status) => ({ value: status, label: STATUS_LABEL[status] }))}
+                        items={STATUSES.map((status) => ({
+                          value: status,
+                          label: STATUS_LABEL[status]
+                        }))}
                       >
                         <SelectTrigger
                           aria-label={`Status de ${content.title}`}
@@ -325,7 +300,7 @@ export default function StudioPage() {
                       </Select>
                       <Link
                         href={`/contents/${content.id}`}
-                        className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                        className={buttonVariants({ size: 'sm' })}
                       >
                         Abrir
                         <ArrowRight className="size-4" aria-hidden="true" />
@@ -333,13 +308,11 @@ export default function StudioPage() {
                       <Button
                         variant="ghost"
                         size="sm"
+                        aria-label={`Remover ${content.title}`}
                         onClick={() => {
                           if (
                             !confirmDelete(content.title, [
-                              'roteiros e cenas',
-                              'thumbnails',
-                              'timeline e render jobs',
-                              'exports em disco'
+                              'Também serão apagados: roteiros e cenas, thumbnails, timeline e render jobs.'
                             ])
                           )
                             return
@@ -351,12 +324,179 @@ export default function StudioPage() {
                       </Button>
                     </div>
                   </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      </section>
+                )
+              })}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <details
+        id="contexto-marketing"
+        className="group scroll-mt-20 rounded-xl border border-border/70 bg-card"
+      >
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Tags className="size-4 text-muted-foreground" aria-hidden="true" />
+            Contexto de marketing
+            <span className="text-xs font-normal text-muted-foreground">
+              opcional — {brands.length} marcas · {products.length} produtos · {campaigns.length}{' '}
+              campanhas
+            </span>
+          </span>
+          <ChevronDown
+            className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+            aria-hidden="true"
+          />
+        </summary>
+        <div className="space-y-4 border-t border-border/70 p-4">
+          {loading ? (
+            <ListSkeleton />
+          ) : (
+            <>
+              <CreateWizard brands={brands} products={products} onChanged={load} />
+              <div className="grid gap-4 md:grid-cols-3">
+                <Card size="sm">
+                  <CardHeader>
+                    <CardTitle className="flex items-center justify-between gap-2 text-sm">
+                      Marcas
+                      <Badge variant="secondary">{brands.length}</Badge>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {brands.length === 0 ? (
+                      <EmptyState>Nenhuma marca ainda.</EmptyState>
+                    ) : (
+                      <ul className="divide-y text-sm">
+                        {brands.map((brand) => (
+                          <li
+                            key={brand.id}
+                            className="flex items-center justify-between gap-2 py-2"
+                          >
+                            <span className="truncate">{brand.name}</span>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`Remover ${brand.name}`}
+                              onClick={() => {
+                                const brandProducts = products.filter(
+                                  (product) => product.brandId === brand.id
+                                )
+                                if (
+                                  !confirmDelete(brand.name, [
+                                    `Produtos desta marca: ${brandProducts.length}. Eles ficam sem marca e continuam existindo.`,
+                                    'Campanhas e edições não são apagadas.'
+                                  ])
+                                )
+                                  return
+                                removeItem(() => api.delete(`/api/brands/${brand.id}`))
+                              }}
+                              className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                            >
+                              Remover
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card size="sm">
+                  <CardHeader>
+                    <CardTitle className="flex items-center justify-between gap-2 text-sm">
+                      Produtos
+                      <Badge variant="secondary">{products.length}</Badge>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {products.length === 0 ? (
+                      <EmptyState>Nenhum produto ainda.</EmptyState>
+                    ) : (
+                      <ul className="divide-y text-sm">
+                        {products.map((product) => (
+                          <li
+                            key={product.id}
+                            className="flex items-center justify-between gap-2 py-2"
+                          >
+                            <span className="truncate">{product.name}</span>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`Remover ${product.name}`}
+                              onClick={() => {
+                                const productCampaigns = campaigns.filter(
+                                  (campaign) => campaign.productId === product.id
+                                )
+                                if (
+                                  !confirmDelete(product.name, [
+                                    `Campanhas deste produto: ${productCampaigns.length}. Elas ficam sem produto e continuam existindo.`,
+                                    'As edições não são apagadas.'
+                                  ])
+                                )
+                                  return
+                                removeItem(() => api.delete(`/api/products/${product.id}`))
+                              }}
+                              className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                            >
+                              Remover
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card size="sm">
+                  <CardHeader>
+                    <CardTitle className="flex items-center justify-between gap-2 text-sm">
+                      Campanhas
+                      <Badge variant="secondary">{campaigns.length}</Badge>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {campaigns.length === 0 ? (
+                      <EmptyState>Nenhuma campanha ainda.</EmptyState>
+                    ) : (
+                      <ul className="divide-y text-sm">
+                        {campaigns.map((campaign) => (
+                          <li
+                            key={campaign.id}
+                            className="flex items-center justify-between gap-2 py-2"
+                          >
+                            <span className="truncate">{campaign.name}</span>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`Remover ${campaign.name}`}
+                              onClick={() => {
+                                const campaignContents = contents.filter(
+                                  (content) => content.campaignId === campaign.id
+                                )
+                                if (
+                                  !confirmDelete(campaign.name, [
+                                    `Edições nesta campanha: ${campaignContents.length}. Elas ficam “sem campanha” e continuam existindo.`
+                                  ])
+                                )
+                                  return
+                                removeItem(() => api.delete(`/api/campaigns/${campaign.id}`))
+                              }}
+                              className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                            >
+                              Remover
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
+            </>
+          )}
+        </div>
+      </details>
     </main>
   )
 }
