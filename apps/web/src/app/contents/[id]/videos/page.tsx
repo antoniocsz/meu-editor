@@ -1,6 +1,5 @@
 'use client'
 
-import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import type {
@@ -13,6 +12,7 @@ import type {
   VideoProject
 } from '@saas/contracts'
 import { AlertTriangle, ArrowDown, ArrowUp, Loader2, Save, Trash2 } from 'lucide-react'
+import { ContentFlow } from '@/components/content-flow'
 import { FieldHint, FieldLabel } from '@/components/field-hint'
 import { api, errorMessage } from '@/lib/api'
 import { PreviewPlayer } from '@/components/timeline/preview-player'
@@ -183,12 +183,6 @@ export default function VideoPage() {
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-6">
       <header className="space-y-3">
-        <Link
-          href={`/contents/${contentId}`}
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-        >
-          ← voltar ao conteúdo
-        </Link>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="space-y-1">
             <h1 className="text-2xl font-semibold tracking-tight">Timeline</h1>
@@ -212,6 +206,12 @@ export default function VideoPage() {
           </div>
         </div>
       </header>
+
+      <ContentFlow
+        contentId={contentId}
+        current="video"
+        detail={`${project.clips.length} clipes · ${project.captions.length} legendas`}
+      />
 
       {error ? (
         <div

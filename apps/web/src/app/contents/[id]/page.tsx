@@ -4,9 +4,10 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
-import type { Content, Script, ScriptStatus, Scene } from '@saas/contracts'
+import type { Content, ContentStatus, Script, ScriptStatus, Scene } from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
 import { AgentPanel } from './agent-panel'
+import { ContentFlow } from '@/components/content-flow'
 import { FieldLabel } from '@/components/field-hint'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -16,6 +17,13 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 const SCRIPT_STATUS: ScriptStatus[] = ['draft', 'review', 'approved']
+const CONTENT_STATUS_LABEL: Record<ContentStatus, string> = {
+  draft: 'rascunho',
+  in_progress: 'em andamento',
+  ready: 'pronto',
+  exported: 'exportado'
+}
+
 const SCRIPT_LABEL: Record<ScriptStatus, string> = {
   draft: 'rascunho',
   review: 'em revisão',
@@ -235,26 +243,18 @@ export default function ContentPage() {
           {content ? (
             <>
               <p className="text-sm text-muted-foreground">
-                {content.format} · <Badge variant="outline">{content.status}</Badge>
+                {content.format} · <Badge variant="outline">{CONTENT_STATUS_LABEL[content.status]}</Badge>
               </p>
-              <div className="mt-2 flex gap-2">
-                <Link
-                  className="inline-flex h-8 items-center rounded-md border border-input bg-background px-3 text-xs font-medium hover:bg-accent hover:text-accent-foreground"
-                  href={`/contents/${contentId}/thumbnails`}
-                >
-                  Thumbnails
-                </Link>
-                <Link
-                  className="inline-flex h-8 items-center rounded-md border border-input bg-background px-3 text-xs font-medium hover:bg-accent hover:text-accent-foreground"
-                  href={`/contents/${contentId}/videos`}
-                >
-                  Vídeo
-                </Link>
-              </div>
             </>
           ) : null}
         </div>
       </header>
+
+      <ContentFlow
+        contentId={contentId}
+        current="roteiro"
+        detail={`${scripts.length} roteiro(s) · ${scenes.length} cena(s)`}
+      />
 
       {error ? (
         <div

@@ -1,9 +1,9 @@
 'use client'
 
-import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Asset, Thumbnail, ThumbnailConfig } from '@saas/contracts'
+import { ContentFlow } from '@/components/content-flow'
 import { FieldLabel } from '@/components/field-hint'
 import { api, errorMessage } from '@/lib/api'
 import { ThumbnailCanvas } from '@/components/canvas/thumbnail-canvas'
@@ -103,14 +103,17 @@ export default function ThumbnailsPage() {
     <main className="mx-auto max-w-6xl space-y-6 p-6">
       <header className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <Link className="text-sm text-muted-foreground underline-offset-4 hover:underline" href={`/contents/${contentId}`}>
-            ← voltar ao conteúdo
-          </Link>
           <h1 className="text-2xl font-semibold tracking-tight">Thumbnail</h1>
           <p className="text-sm text-muted-foreground">Editor 1280×720 · export PNG</p>
         </div>
         <Badge variant="outline">{thumbnails.length} variações</Badge>
       </header>
+
+      <ContentFlow
+        contentId={contentId}
+        current="thumbnail"
+        detail={`${thumbnails.length} variação(ões)`}
+      />
 
       {error ? (
         <div
