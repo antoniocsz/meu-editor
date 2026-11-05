@@ -8,6 +8,11 @@ import { openDb, assetsRoot } from '../../storage'
 
 const tmpdir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'assets-test-'))
 
+const PNG_1X1 = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  'base64'
+)
+
 describe('assets api', () => {
   let app: FastifyInstance
   let dataDir: string
@@ -45,13 +50,13 @@ describe('assets api', () => {
       method: 'POST',
       url: '/api/assets',
       headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
-      payload: multipart(boundary, 'capa.png', 'image/png', Buffer.from('fake-png'))
+      payload: multipart(boundary, 'capa.png', 'image/png', PNG_1X1)
     })
     expect(res.statusCode).toBe(201)
     const body = res.json()
     assetId = body.id
     expect(body.kind).toBe('image')
-    expect(body.size).toBe(8)
+    expect(body.size).toBe(PNG_1X1.length)
     fileName = fs.readdirSync(assetsRoot())[0]!
   })
 
@@ -62,7 +67,9 @@ describe('assets api', () => {
     const file = await app.inject({ method: 'GET', url: `/api/assets/${assetId}/file` })
     expect(file.statusCode).toBe(200)
     expect(file.headers['content-type']).toContain('image/png')
-    expect(file.rawPayload.toString()).toBe('fake-png')
+    expect(file.headers['x-content-type-options']).toBe('nosniff')
+    expect(String(file.headers['content-disposition'])).toContain('inline')
+    expect(file.rawPayload.equals(PNG_1X1)).toBe(true)
   })
 
   it('atualiza metadados', async () => {
@@ -76,6 +83,25 @@ describe('assets api', () => {
 
     const byTag = await app.inject({ method: 'GET', url: '/api/assets?tag=thumb' })
     expect(byTag.json()).toHaveLength(1)
+  })
+
+  it('rejeita HTML e bytes falsos com MIME mentiroso', async () => {
+    const boundary = '----assets-html'
+    const html = await app.inject({
+      method: 'POST',
+      url: '/api/assets',
+      headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+      payload: multipart(boundary, 'x.png', 'image/png', Buffer.from('<html><script>alert(1)</script>'))
+    })
+    expect(html.statusCode).toBe(415)
+
+    const fake = await app.inject({
+      method: 'POST',
+      url: '/api/assets',
+      headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+      payload: multipart(boundary, 'fake.png', 'image/png', Buffer.from('not-a-png'))
+    })
+    expect(fake.statusCode).toBe(415)
   })
 
   it('remove asset e arquivo', async () => {

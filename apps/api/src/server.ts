@@ -32,6 +32,13 @@ export function buildApp(options: BuildAppOptions = {}) {
     return reply.code(500).send({ error: 'erro interno' })
   })
 
+  app.addHook('onSend', async (_req, reply, payload) => {
+    reply.header('x-content-type-options', 'nosniff')
+    reply.header('referrer-policy', 'no-referrer')
+    reply.header('cross-origin-resource-policy', 'same-origin')
+    return payload
+  })
+
   app.get('/health', async () => ({ status: 'ok' }))
   app.register(multipart, { limits: { fileSize: 50 * 1024 * 1024 } })
   registerStudioRoutes(app, db)

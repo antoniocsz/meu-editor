@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify'
+import { fileTypeFromBuffer } from 'file-type'
 import type { AssetKind, AssetPatch } from '@saas/contracts'
 import type { Db } from '../../storage'
 import { createAssetStream, removeAssetFile, saveAssetBuffer } from '../../storage'
@@ -13,6 +14,25 @@ import {
 } from './repository'
 
 const KINDS: AssetKind[] = ['image', 'video', 'audio', 'thumbnail', 'document']
+
+const ALLOWED_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+  'image/avif',
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'audio/mpeg',
+  'audio/wav',
+  'audio/vnd.wave',
+  'audio/ogg',
+  'audio/webm',
+  'application/pdf'
+])
+
+const PREVIEWABLE = /^(image|video|audio)\//i
 
 const patchBody = {
   type: 'object',
@@ -44,6 +64,14 @@ export function registerAssetsRoutes(app: FastifyInstance, db: Db) {
   app.get<{ Params: IdParams }>('/api/assets/:id/file', async (req, reply) => {
     const asset = getAsset(db, req.params.id)
     reply.type(asset.mime)
+    reply.header('x-content-type-options', 'nosniff')
+    reply.header(
+      'content-disposition',
+      `${PREVIEWABLE.test(asset.mime) ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(asset.name)}`
+    )
+    if (asset.mime === 'image/svg+xml') {
+      reply.header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'")
+    }
     return reply.send(createAssetStream(getAssetFile(db, req.params.id)))
   })
 
@@ -61,6 +89,23 @@ export function registerAssetsRoutes(app: FastifyInstance, db: Db) {
       reply.code(400)
       return { error: `kind inválido: ${rawKind}` }
     }
+
+    // Nunca confie no MIME declarado: detecta o tipo real pelos bytes.
+    const detected = await fileTypeFromBuffer(buffer)
+    if (!detected || !ALLOWED_MIMES.has(detected.mime)) {
+      reply.code(415)
+      return {
+        error: `tipo de arquivo não permitido: ${detected?.mime ?? 'desconhecido'} (envie imagem, vídeo, áudio ou PDF)`
+      }
+    }
+    if (detected.mime.startsWith('image/') && rawKind === 'document') {
+      reply.code(415)
+      return { error: 'kind documento não combina com imagem' }
+    }
+    if (rawKind === 'thumbnail' && !detected.mime.startsWith('image/')) {
+      reply.code(415)
+      return { error: 'thumbnail precisa ser imagem' }
+    }
     const tags = String(field(fields, 'tags') ?? '')
       .split(',')
       .map((tag) => tag.trim())
@@ -71,8 +116,11 @@ export function registerAssetsRoutes(app: FastifyInstance, db: Db) {
       const asset = createAsset(db, {
         contentId: field(fields, 'contentId') ?? null,
         name: field(fields, 'name') ?? data.filename,
-        kind: (rawKind as AssetKind) ?? inferKind(data.mimetype),
-        mime: data.mimetype,
+        kind:
+          rawKind === 'thumbnail' && detected.mime.startsWith('image/')
+            ? 'thumbnail'
+            : inferKind(detected.mime),
+        mime: detected.mime,
         size: saved.size,
         tags,
         fileName: saved.fileName
