@@ -72,6 +72,18 @@ export function drawThumbnail(
   }
 }
 
+/** Cache por URL evita recriar a imagem a cada tecla digitada no formulário. */
+const imageCache = new Map<string, HTMLImageElement>()
+
+function cachedImage(url: string): HTMLImageElement {
+  const existing = imageCache.get(url)
+  if (existing) return existing
+  const image = new Image()
+  imageCache.set(url, image)
+  image.src = url
+  return image
+}
+
 export function ThumbnailCanvas({
   config,
   backgroundUrl,
@@ -84,16 +96,29 @@ export function ThumbnailCanvas({
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
+    let cancelled = false
 
     if (!backgroundUrl) {
       drawThumbnail(canvas, config, null)
       return
     }
 
-    const image = new Image()
-    image.onload = () => drawThumbnail(canvas, config, image)
-    image.onerror = () => drawThumbnail(canvas, config, null)
-    image.src = backgroundUrl
+    const image = cachedImage(backgroundUrl)
+    if (image.complete && image.naturalWidth > 0) {
+      drawThumbnail(canvas, config, image)
+      return
+    }
+
+    image.onload = () => {
+      if (!cancelled) drawThumbnail(canvas, config, image)
+    }
+    image.onerror = () => {
+      if (!cancelled) drawThumbnail(canvas, config, null)
+    }
+
+    return () => {
+      cancelled = true
+    }
   }, [config, backgroundUrl, canvasRef])
 
   return (
@@ -101,6 +126,8 @@ export function ThumbnailCanvas({
       ref={canvasRef}
       width={1280}
       height={720}
+      role="img"
+      aria-label={config.title ? `Prévia da thumbnail: ${config.title}` : 'Prévia da thumbnail'}
       className="w-full rounded-md border border-border bg-muted"
     />
   )

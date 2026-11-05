@@ -113,15 +113,19 @@ export default function ThumbnailsPage() {
       </header>
 
       {error ? (
-        <p className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive whitespace-pre-wrap">
-          {error}
-        </p>
+        <div
+          role="alert"
+          className="flex gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm"
+        >
+          <div className="space-y-1">
+            <p className="font-medium text-destructive">Não foi possível concluir</p>
+            <p className="whitespace-pre-wrap text-muted-foreground">{error}</p>
+          </div>
+        </div>
       ) : null}
-      {message ? (
-        <p className="rounded-md border border-emerald-500/50 bg-emerald-500/10 p-3 text-sm text-emerald-500">
-          {message}
-        </p>
-      ) : null}
+      <p aria-live="polite" className="min-h-5 text-sm text-muted-foreground">
+        {message}
+      </p>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
         <Card>
@@ -146,14 +150,18 @@ export default function ThumbnailsPage() {
               <Input id="thumb-name" value={name} onChange={(event) => setName(event.target.value)} />
             </div>
             <div className="space-y-1">
-              <Label>Imagem de fundo</Label>
+              <Label htmlFor="thumb-bg-asset">Imagem de fundo</Label>
               <Select
                 value={config.backgroundAssetId ?? 'none'}
                 onValueChange={(value) =>
                   setConfig({ ...config, backgroundAssetId: value === 'none' ? null : value })
                 }
+                items={[
+                  { value: 'none', label: 'Cor sólida' },
+                  ...images.map((image) => ({ value: image.id, label: image.name }))
+                ]}
               >
-                <SelectTrigger>
+                <SelectTrigger id="thumb-bg-asset">
                   <SelectValue placeholder="Cor sólida" />
                 </SelectTrigger>
                 <SelectContent>
@@ -235,12 +243,19 @@ export default function ThumbnailsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Variações salvas</CardTitle>
+          <CardTitle className="flex items-center justify-between text-base">
+            Variações salvas
+            <Badge variant="secondary">{thumbnails.length}</Badge>
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 text-sm">
-          {thumbnails.length === 0 ? <p className="text-muted-foreground">nenhuma variação</p> : null}
+          {thumbnails.length === 0 ? (
+            <p className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">
+              Nenhuma variação salva. Ajuste a configuração e clique em “Salvar variação”.
+            </p>
+          ) : null}
           {thumbnails.map((thumbnail) => (
-            <div key={thumbnail.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+            <div key={thumbnail.id} className="flex flex-wrap items-center justify-between gap-2 border-t py-2">
               <span>
                 {thumbnail.name}{' '}
                 <span className="text-muted-foreground">
@@ -249,17 +264,27 @@ export default function ThumbnailsPage() {
               </span>
               <div className="flex gap-1">
                 <Button variant="outline" size="sm" onClick={() => loadThumbnail(thumbnail)}>
-                  carregar
+                  Carregar
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
+                  aria-label={`Remover variação ${thumbnail.name}`}
+                  className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                   onClick={async () => {
-                    await api.delete(`/api/thumbnails/${thumbnail.id}`)
-                    await load()
+                    if (!window.confirm(`Remover a variação "${thumbnail.name}"? Essa ação não pode ser desfeita.`)) {
+                      return
+                    }
+                    setError(null)
+                    try {
+                      await api.delete(`/api/thumbnails/${thumbnail.id}`)
+                      await load()
+                    } catch (err) {
+                      setError(errorMessage(err))
+                    }
                   }}
                 >
-                  remover
+                  Remover
                 </Button>
               </div>
             </div>

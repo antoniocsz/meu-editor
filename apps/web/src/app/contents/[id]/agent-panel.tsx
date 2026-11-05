@@ -73,9 +73,13 @@ export function AgentPanel({ contentId }: { contentId: string }) {
       <CardContent className="space-y-4">
         <div className="grid gap-3 md:grid-cols-2">
           <div className="space-y-1">
-            <Label>Skill</Label>
-            <Select value={skill} onValueChange={(value) => value && setSkill(value)}>
-              <SelectTrigger>
+            <Label htmlFor="agent-skill">Skill</Label>
+            <Select
+              value={skill}
+              onValueChange={(value) => value && setSkill(value)}
+              items={skills.map((item) => ({ value: item.id, label: item.name }))}
+            >
+              <SelectTrigger id="agent-skill">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -88,9 +92,13 @@ export function AgentPanel({ contentId }: { contentId: string }) {
             </Select>
           </div>
           <div className="space-y-1">
-            <Label>Modelo</Label>
-            <Select value={model} onValueChange={(value) => value && setModel(value as AgentModel)}>
-              <SelectTrigger>
+            <Label htmlFor="agent-model">Modelo</Label>
+            <Select
+              value={model}
+              onValueChange={(value) => value && setModel(value as AgentModel)}
+              items={MODELS.map((item) => ({ value: item, label: item }))}
+            >
+              <SelectTrigger id="agent-model">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

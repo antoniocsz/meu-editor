@@ -20,6 +20,12 @@ import {
 
 const FORMATS = ['video', 'image', 'thumbnail', 'carousel', 'post'] as const
 const STATUSES: ContentStatus[] = ['draft', 'in_progress', 'ready', 'exported']
+const STATUS_LABEL: Record<ContentStatus, string> = {
+  draft: 'rascunho',
+  in_progress: 'em andamento',
+  ready: 'pronto',
+  exported: 'exportado'
+}
 
 function confirmDelete(name: string, cascades: string[] = []): boolean {
   const impact = cascades.length ? `\n\nTambém serão apagados:\n- ${cascades.join('\n- ')}` : ''
@@ -205,7 +211,11 @@ export default function StudioPage() {
             >
               <div className="w-40 space-y-1">
                 <Label>Marca</Label>
-                <Select value={brandId} onValueChange={(value) => setBrandId(value ?? '')}>
+                <Select
+                  value={brandId}
+                  onValueChange={(value) => setBrandId(value ?? '')}
+                  items={brands.map((brand) => ({ value: brand.id, label: brand.name }))}
+                >
                   <SelectTrigger aria-label="Marca">
                     <SelectValue placeholder="Marca…" />
                   </SelectTrigger>
@@ -285,7 +295,11 @@ export default function StudioPage() {
             >
               <div className="w-40 space-y-1">
                 <Label>Produto</Label>
-                <Select value={productId} onValueChange={(value) => setProductId(value ?? '')}>
+                <Select
+                  value={productId}
+                  onValueChange={(value) => setProductId(value ?? '')}
+                  items={products.map((product) => ({ value: product.id, label: product.name }))}
+                >
                   <SelectTrigger aria-label="Produto">
                     <SelectValue placeholder="Produto…" />
                   </SelectTrigger>
@@ -353,7 +367,11 @@ export default function StudioPage() {
             >
               <div className="w-40 space-y-1">
                 <Label>Campanha</Label>
-                <Select value={campaignId} onValueChange={(value) => setCampaignId(value ?? '')}>
+                <Select
+                  value={campaignId}
+                  onValueChange={(value) => setCampaignId(value ?? '')}
+                  items={campaigns.map((campaign) => ({ value: campaign.id, label: campaign.name }))}
+                >
                   <SelectTrigger aria-label="Campanha">
                     <SelectValue placeholder="Campanha…" />
                   </SelectTrigger>
@@ -372,7 +390,11 @@ export default function StudioPage() {
               </div>
               <div className="w-36 space-y-1">
                 <Label>Formato</Label>
-                <Select value={format} onValueChange={(value) => setFormat(value ?? 'video')}>
+                <Select
+                  value={format}
+                  onValueChange={(value) => setFormat(value ?? 'video')}
+                  items={FORMATS.map((item) => ({ value: item, label: item }))}
+                >
                   <SelectTrigger aria-label="Formato">
                     <SelectValue />
                   </SelectTrigger>
@@ -402,11 +424,13 @@ export default function StudioPage() {
                   </Link>
                   <div className="flex items-center gap-2">
                     <Badge variant="outline">{content.format}</Badge>
+                    <span className="sr-only">{STATUS_LABEL[content.status]}</span>
                     <Select
                       value={content.status}
                       onValueChange={(value) => {
                         if (value) run(() => api.patch(`/api/contents/${content.id}`, { status: value }))
                       }}
+                      items={STATUSES.map((status) => ({ value: status, label: STATUS_LABEL[status] }))}
                     >
                       <SelectTrigger aria-label={`Status de ${content.title}`} className="h-8 w-32">
                         <SelectValue />

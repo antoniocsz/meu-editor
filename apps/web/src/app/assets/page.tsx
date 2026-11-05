@@ -1,6 +1,5 @@
 'use client'
 
-import Link from 'next/link'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import type { Asset, ImageGenerateResult, ImageProviderInfo } from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
@@ -11,6 +10,23 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
+
+const KIND_LABEL: Record<string, string> = {
+  image: 'imagem',
+  thumbnail: 'thumbnail',
+  video: 'vídeo',
+  audio: 'áudio',
+  document: 'documento'
+}
+
+function humanDuration(seconds: number | null) {
+  if (!seconds) return null
+  return seconds >= 60 ? `${Math.floor(seconds / 60)}m${Math.round(seconds % 60)}s` : `${seconds}s`
+}
+
+function humanDimensions(width: number | null, height: number | null) {
+  return width && height ? `${width}×${height}` : null
+}
 
 function humanSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
@@ -26,13 +42,16 @@ export default function AssetsPage() {
   const [provider, setProvider] = useState('manual')
   const [prompt, setPrompt] = useState('')
   const [generating, setGenerating] = useState(false)
+  const [loading, setLoading] = useState(true)
 
   const load = useCallback(async () => {
     setAssets(await api.get<Asset[]>('/api/assets'))
   }, [])
 
   useEffect(() => {
-    load().catch((err) => setError(errorMessage(err)))
+    load()
+      .catch((err) => setError(errorMessage(err)))
+      .finally(() => setLoading(false))
     api.get<ImageProviderInfo[]>('/api/image-providers').then(setProviders).catch(() => {})
   }, [load])
 
@@ -72,8 +91,7 @@ export default function AssetsPage() {
     setError(null)
     setUploading(true)
     try {
-      const response = await fetch('/api/assets', { method: 'POST', body: data })
-      if (!response.ok) throw new Error(await response.text())
+      await api.upload('/api/assets', data)
       form.reset()
       await load()
     } catch (err) {
@@ -83,10 +101,13 @@ export default function AssetsPage() {
     }
   }
 
-  const remove = async (id: string) => {
+  const remove = async (asset: Asset) => {
+    if (!window.confirm(`Remover "${asset.name}" da biblioteca? Essa ação não pode ser desfeita.`)) {
+      return
+    }
     setError(null)
     try {
-      await api.delete(`/api/assets/${id}`)
+      await api.delete(`/api/assets/${asset.id}`)
       await load()
     } catch (err) {
       setError(errorMessage(err))
@@ -96,20 +117,25 @@ export default function AssetsPage() {
   return (
     <main className="mx-auto max-w-7xl space-y-6 p-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <Link className="text-sm text-muted-foreground underline-offset-4 hover:underline" href="/">
-            ← voltar ao estúdio
-          </Link>
+        <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Assets</h1>
-          <p className="text-sm text-muted-foreground">Imagens, vídeos, áudios e documentos locais</p>
+          <p className="max-w-xl text-sm text-muted-foreground">
+            Imagens, vídeos, áudios e documentos locais usados nos conteúdos.
+          </p>
         </div>
-        <Badge variant="outline">{assets.length} assets</Badge>
+        <Badge variant="secondary">{assets.length} assets</Badge>
       </header>
 
       {error ? (
-        <p className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive whitespace-pre-wrap">
-          {error}
-        </p>
+        <div
+          role="alert"
+          className="flex gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm"
+        >
+          <div className="space-y-1">
+            <p className="font-medium text-destructive">Não foi possível concluir</p>
+            <p className="whitespace-pre-wrap text-muted-foreground">{error}</p>
+          </div>
+        </div>
       ) : null}
 
       <Card>
@@ -119,9 +145,16 @@ export default function AssetsPage() {
         <CardContent>
           <form className="flex flex-wrap items-end gap-3" onSubmit={generate}>
             <div className="w-56 space-y-1">
-              <Label>Provider</Label>
-              <Select value={provider} onValueChange={(value) => value && setProvider(value)}>
-                <SelectTrigger>
+              <Label htmlFor="image-provider">Provider</Label>
+              <Select
+                value={provider}
+                onValueChange={(value) => value && setProvider(value)}
+                items={providers.map((item) => ({
+                  value: item.id,
+                  label: item.available ? item.name : `${item.name} (não configurado)`
+                }))}
+              >
+                <SelectTrigger id="image-provider">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -138,7 +171,7 @@ export default function AssetsPage() {
               <Textarea id="gen-prompt" rows={2} value={prompt} onChange={(event) => setPrompt(event.target.value)} />
             </div>
             <Button type="submit" disabled={generating || !prompt}>
-              {generating ? 'gerando…' : 'Gerar'}
+              {generating ? 'Gerando…' : 'Gerar imagem'}
             </Button>
           </form>
         </CardContent>
@@ -152,31 +185,56 @@ export default function AssetsPage() {
           <form className="flex flex-wrap items-end gap-3" onSubmit={upload}>
             <div className="flex-1 space-y-1">
               <Label htmlFor="asset-file">Arquivo</Label>
-              <Input id="asset-file" name="file" type="file" required />
+              <Input
+                id="asset-file"
+                name="file"
+                type="file"
+                accept="image/*,video/*,audio/*,application/pdf"
+                required
+              />
+              <p className="text-xs text-muted-foreground">
+                Imagem, vídeo, áudio ou PDF até 50 MB.
+              </p>
             </div>
             <div className="w-56 space-y-1">
               <Label htmlFor="asset-tags">Tags</Label>
               <Input id="asset-tags" name="tags" placeholder="capa, thumbnail" />
             </div>
             <Button type="submit" disabled={uploading}>
-              {uploading ? 'enviando…' : 'Enviar'}
+              {uploading ? 'Enviando…' : 'Enviar'}
             </Button>
           </form>
         </CardContent>
       </Card>
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {loading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <div key={index} className="h-64 animate-pulse rounded-xl border bg-card" />
+          ))}
+        </div>
+      ) : null}
+
+      {!loading && assets.length === 0 ? (
+        <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+          Nenhum asset ainda. Envie um arquivo ou gere uma imagem acima para começar.
+        </p>
+      ) : null}
+
+      <section className={loading ? 'hidden' : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'}>
         {assets.map((asset) => (
           <Card key={asset.id}>
             <CardHeader className="flex-row items-center justify-between gap-2">
               <CardTitle className="truncate text-base">{asset.name}</CardTitle>
-              <Badge variant="outline">{asset.kind}</Badge>
+              <Badge variant="outline">{KIND_LABEL[asset.kind] ?? asset.kind}</Badge>
             </CardHeader>
             <CardContent className="space-y-3">
               {asset.kind === 'image' || asset.kind === 'thumbnail' ? (
                 <img
                   src={`/api/assets/${asset.id}/file`}
                   alt={asset.name}
+                  loading="lazy"
+                  decoding="async"
                   className="h-40 w-full rounded-md border object-cover"
                 />
               ) : (
@@ -188,14 +246,32 @@ export default function AssetsPage() {
                 <span>{humanSize(asset.size)}</span>
                 <span>·</span>
                 <span>{asset.mime}</span>
+                {humanDimensions(asset.width, asset.height) ? (
+                  <>
+                    <span>·</span>
+                    <span>{humanDimensions(asset.width, asset.height)}</span>
+                  </>
+                ) : null}
+                {humanDuration(asset.durationSeconds) ? (
+                  <>
+                    <span>·</span>
+                    <span>{humanDuration(asset.durationSeconds)}</span>
+                  </>
+                ) : null}
                 {asset.tags.map((tag) => (
                   <Badge key={tag} variant="secondary">
                     {tag}
                   </Badge>
                 ))}
               </div>
-              <Button variant="ghost" size="sm" onClick={() => remove(asset.id)}>
-                remover
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={`Remover ${asset.name}`}
+                className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                onClick={() => void remove(asset)}
+              >
+                Remover
               </Button>
             </CardContent>
           </Card>

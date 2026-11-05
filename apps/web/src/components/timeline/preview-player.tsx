@@ -8,13 +8,17 @@ export function PreviewPlayer({
   captions,
   overlays,
   audioAssetId,
-  audioVolume
+  audioVolume,
+  width,
+  height
 }: {
   clips: VideoClip[]
   captions: VideoCaption[]
   overlays: VideoOverlay[]
   audioAssetId: string | null
   audioVolume: number
+  width: number
+  height: number
 }) {
   const [index, setIndex] = useState(0)
   const [playing, setPlaying] = useState(false)
@@ -40,15 +44,25 @@ export function PreviewPlayer({
   }, [clips.length])
 
   useEffect(() => {
+    if (!audioRef.current) return
+    audioRef.current.volume = Math.min(1, Math.max(0, audioVolume))
+  }, [audioVolume, audioAssetId])
+
+  // Troca de clipe: vídeo no trim e áudio no tempo global da timeline.
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video || !clip) return
+    video.currentTime = clip.trimStart
+    if (audioRef.current) audioRef.current.currentTime = starts[index] ?? 0
+  }, [index, clip, starts])
+
+  // Play/pause não reinicia o clipe atual.
+  useEffect(() => {
     const video = videoRef.current
     if (!video || !clip) return
     if (playing) {
-      video.currentTime = clip.trimStart
-      video.play().catch(() => {})
-      if (audioRef.current) {
-        audioRef.current.currentTime = 0
-        audioRef.current.play().catch(() => {})
-      }
+      void video.play().catch(() => {})
+      void audioRef.current?.play().catch(() => {})
     } else {
       video.pause()
       audioRef.current?.pause()
@@ -65,6 +79,7 @@ export function PreviewPlayer({
       else {
         setPlaying(false)
         setTime(0)
+        if (audioRef.current) audioRef.current.currentTime = 0
       }
     }
   }
@@ -80,14 +95,18 @@ export function PreviewPlayer({
             key={`${clip.assetId}-${index}`}
             ref={videoRef}
             src={`/api/assets/${clip.assetId}/file`}
-            className="aspect-video w-full"
+            className="w-full"
+            style={{ aspectRatio: `${width} / ${height}` }}
             onTimeUpdate={onTime}
             onEnded={() => setIndex((current) => Math.min(current + 1, clips.length - 1))}
             muted={false}
             playsInline
           />
         ) : (
-          <div className="flex aspect-video items-center justify-center text-sm text-muted-foreground">
+          <div
+            className="flex items-center justify-center text-sm text-muted-foreground"
+            style={{ aspectRatio: `${width} / ${height}` }}
+          >
             adicione clipes para pré-visualizar
           </div>
         )}
@@ -114,7 +133,7 @@ export function PreviewPlayer({
       </div>
 
       {audioAssetId ? (
-        <audio ref={audioRef} src={`/api/assets/${audioAssetId}/file`} loop />
+        <audio ref={audioRef} src={`/api/assets/${audioAssetId}/file`} loop aria-hidden="true" />
       ) : null}
 
       <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
@@ -138,7 +157,7 @@ export function PreviewPlayer({
         {audioAssetId ? <span>áudio {Math.round(audioVolume * 100)}%</span> : null}
       </div>
 
-      <div className="flex h-3 overflow-hidden rounded-full border">
+      <div className="flex h-3 overflow-hidden rounded-full border" aria-hidden="true">
         {clips.map((item, i) => (
           <div
             key={item.id}

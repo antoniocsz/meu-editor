@@ -12,6 +12,7 @@ import type {
   VideoOverlay,
   VideoProject
 } from '@saas/contracts'
+import { AlertTriangle, ArrowDown, ArrowUp, Loader2, Save, Trash2 } from 'lucide-react'
 import { api, errorMessage } from '@/lib/api'
 import { PreviewPlayer } from '@/components/timeline/preview-player'
 import { Badge } from '@/components/ui/badge'
@@ -35,10 +36,33 @@ const EMPTY: VideoProject = {
 
 const uid = () => Math.random().toString(36).slice(2, 10)
 
+type TimelinePayload = Pick<
+  VideoProject,
+  'clips' | 'captions' | 'overlays' | 'audioAssetId' | 'audioVolume' | 'width' | 'height'
+>
+
+const payloadOf = (project: VideoProject): TimelinePayload => ({
+  clips: project.clips,
+  captions: project.captions,
+  overlays: project.overlays,
+  audioAssetId: project.audioAssetId,
+  audioVolume: project.audioVolume,
+  width: project.width,
+  height: project.height
+})
+
+const STATUS_LABEL: Record<RenderJob['status'], string> = {
+  queued: 'na fila',
+  running: 'renderizando',
+  done: 'concluído',
+  error: 'falhou'
+}
+
 export default function VideoPage() {
   const params = useParams<{ id: string }>()
   const contentId = params.id
   const [project, setProject] = useState<VideoProject>(EMPTY)
+  const [savedSnapshot, setSavedSnapshot] = useState('')
   const [videos, setVideos] = useState<Asset[]>([])
   const [audios, setAudios] = useState<Asset[]>([])
   const [assetId, setAssetId] = useState('')
@@ -46,6 +70,10 @@ export default function VideoPage() {
   const [message, setMessage] = useState<string | null>(null)
   const [format, setFormat] = useState<RenderFormat>('9:16')
   const [jobs, setJobs] = useState<RenderJob[]>([])
+  const [saving, setSaving] = useState(false)
+
+  const dirty = savedSnapshot !== '' && JSON.stringify(payloadOf(project)) !== savedSnapshot
+  const activeJob = jobs.some((job) => job.status === 'queued' || job.status === 'running')
 
   const loadJobs = useCallback(async () => {
     setJobs(await api.get<RenderJob[]>(`/api/render-jobs?contentId=${contentId}`))
@@ -56,12 +84,12 @@ export default function VideoPage() {
   }, [loadJobs])
 
   useEffect(() => {
-    if (!jobs.some((job) => job.status === 'queued' || job.status === 'running')) return
-    const timer = setInterval(() => {
-      loadJobs().catch(() => {})
-    }, 2000)
-    return () => clearInterval(timer)
-  }, [jobs, loadJobs])
+    if (!activeJob) return
+    const timer = setTimeout(() => {
+      loadJobs().catch((err) => setError(errorMessage(err)))
+    }, 1500)
+    return () => clearTimeout(timer)
+  }, [activeJob, jobs, loadJobs])
 
   const load = useCallback(async () => {
     const [p, v, a] = await Promise.all([
@@ -69,7 +97,9 @@ export default function VideoPage() {
       api.get<Asset[]>('/api/assets?kind=video'),
       api.get<Asset[]>('/api/assets?kind=audio')
     ])
-    setProject({ ...EMPTY, ...p })
+    const next = { ...EMPTY, ...p }
+    setProject(next)
+    setSavedSnapshot(JSON.stringify(payloadOf(next)))
     setVideos(v)
     setAudios(a)
   }, [contentId])
@@ -77,6 +107,16 @@ export default function VideoPage() {
   useEffect(() => {
     load().catch((err) => setError(errorMessage(err)))
   }, [load])
+
+  useEffect(() => {
+    if (!dirty) return
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', handler)
+    return () => window.removeEventListener('beforeunload', handler)
+  }, [dirty])
 
   const set = (patch: Partial<VideoProject>) => setProject((current) => ({ ...current, ...patch }))
 
@@ -108,36 +148,33 @@ export default function VideoPage() {
     set({ clips: next })
   }
 
-  const render = async () => {
+  const save = async (): Promise<boolean> => {
+    setSaving(true)
     setError(null)
-    setMessage(null)
     try {
-      await api.post(`/api/contents/${contentId}/render`, { format })
-      await loadJobs()
-      setMessage('render iniciado/atualizado')
+      const saved = await api.put<VideoProject>(`/api/contents/${contentId}/video`, payloadOf(project))
+      const next = { ...EMPTY, ...saved }
+      setProject(next)
+      setSavedSnapshot(JSON.stringify(payloadOf(next)))
+      setMessage('Timeline salva. Você já pode renderizar.')
+      return true
     } catch (err) {
       setError(errorMessage(err))
+      return false
+    } finally {
+      setSaving(false)
     }
   }
 
-  const save = async () => {
+  const render = async () => {
+    if (project.clips.length === 0) return
+    if (dirty && !(await save())) return
     setError(null)
     setMessage(null)
     try {
-      const saved = await api.request<VideoProject>(`/api/contents/${contentId}/video`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          clips: project.clips,
-          captions: project.captions,
-          overlays: project.overlays,
-          audioAssetId: project.audioAssetId,
-          audioVolume: project.audioVolume,
-          width: project.width,
-          height: project.height
-        })
-      })
-      setProject(saved)
-      setMessage('timeline salva')
+      const job = await api.post<RenderJob>(`/api/contents/${contentId}/render`, { format })
+      setJobs((current) => [job, ...current.filter((item) => item.id !== job.id)])
+      setMessage('Render na fila. O progresso aparece em Exportar.')
     } catch (err) {
       setError(errorMessage(err))
     }
@@ -145,33 +182,52 @@ export default function VideoPage() {
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-6">
-      <header className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <Link className="text-sm text-muted-foreground underline-offset-4 hover:underline" href={`/contents/${contentId}`}>
-            ← voltar ao conteúdo
-          </Link>
-          <h1 className="text-2xl font-semibold tracking-tight">Vídeo</h1>
-          <p className="text-sm text-muted-foreground">
-            timeline MVP · {project.width}×{project.height} · {project.clips.length} clipes
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge variant="outline">{project.captions.length} legendas</Badge>
-          <Badge variant="outline">{project.overlays.length} overlays</Badge>
-          <Button onClick={save}>Salvar timeline</Button>
+      <header className="space-y-3">
+        <Link
+          href={`/contents/${contentId}`}
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+        >
+          ← voltar ao conteúdo
+        </Link>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="space-y-1">
+            <h1 className="text-2xl font-semibold tracking-tight">Timeline</h1>
+            <p className="text-sm text-muted-foreground">
+              {project.width}×{project.height} · {project.clips.length} clipes ·{' '}
+              {project.captions.length} legendas · {project.overlays.length} overlays
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {dirty ? (
+              <Badge className="border-primary/30 bg-primary/10 text-primary">alterações não salvas</Badge>
+            ) : null}
+            <Button onClick={() => void save()} disabled={saving || !dirty} variant="outline">
+              {saving ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Save className="size-4" aria-hidden="true" />
+              )}
+              {dirty ? 'Salvar timeline' : 'Timeline salva'}
+            </Button>
+          </div>
         </div>
       </header>
 
       {error ? (
-        <p className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive whitespace-pre-wrap">
-          {error}
-        </p>
+        <div
+          role="alert"
+          className="flex gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm"
+        >
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
+          <div className="space-y-1">
+            <p className="font-medium text-destructive">Não foi possível concluir</p>
+            <p className="whitespace-pre-wrap text-muted-foreground">{error}</p>
+          </div>
+        </div>
       ) : null}
-      {message ? (
-        <p className="rounded-md border border-emerald-500/50 bg-emerald-500/10 p-3 text-sm text-emerald-500">
-          {message}
-        </p>
-      ) : null}
+      <p aria-live="polite" className="min-h-5 text-sm text-muted-foreground">
+        {message}
+      </p>
 
       <Card>
         <CardHeader>
@@ -184,20 +240,29 @@ export default function VideoPage() {
             overlays={project.overlays}
             audioAssetId={project.audioAssetId}
             audioVolume={project.audioVolume}
+            width={project.width}
+            height={project.height}
           />
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>Clipes</CardTitle>
+          <CardTitle className="flex items-center justify-between text-base">
+            Clipes
+            <Badge variant="secondary">{project.clips.length}</Badge>
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-end gap-2">
             <div className="w-64 space-y-1">
-              <Label>Vídeo da biblioteca</Label>
-              <Select value={assetId} onValueChange={(value) => setAssetId(value ?? '')}>
-                <SelectTrigger>
+              <Label htmlFor="clip-asset">Vídeo da biblioteca</Label>
+              <Select
+                value={assetId}
+                onValueChange={(value) => setAssetId(value ?? '')}
+                items={videos.map((video) => ({ value: video.id, label: video.name }))}
+              >
+                <SelectTrigger id="clip-asset">
                   <SelectValue placeholder="escolha um vídeo" />
                 </SelectTrigger>
                 <SelectContent>
@@ -214,60 +279,75 @@ export default function VideoPage() {
             </Button>
           </div>
 
+          {project.clips.length === 0 ? (
+            <p className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">
+              Nenhum clipe ainda. Escolha um vídeo da biblioteca e clique em “Adicionar clipe”.
+            </p>
+          ) : null}
+
           {project.clips.map((clip, index) => (
-            <div key={clip.id} className="grid gap-2 rounded-md border p-3 md:grid-cols-[1fr_repeat(3,110px)_auto]">
+            <div
+              key={clip.id}
+              className="grid gap-3 rounded-lg border p-3 md:grid-cols-[1fr_repeat(3,110px)_auto]"
+            >
               <div className="self-center text-sm font-medium">
                 {index + 1}. {clip.name}
               </div>
               <div className="space-y-1">
-                <Label>Início (s)</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  step={0.1}
+                <Label htmlFor={`clip-${clip.id}-start`}>Início (s)</Label>
+                <NumberInput
+                  id={`clip-${clip.id}-start`}
                   value={clip.trimStart}
-                  onChange={(event) => updateClip(clip.id, { trimStart: Number(event.target.value) })}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label>Fim (s)</Label>
-                <Input
-                  type="number"
                   min={0}
-                  step={0.1}
-                  value={clip.trimEnd}
-                  onChange={(event) => updateClip(clip.id, { trimEnd: Number(event.target.value) })}
+                  onCommit={(value) => updateClip(clip.id, { trimStart: value })}
                 />
               </div>
               <div className="space-y-1">
-                <Label>Volume</Label>
-                <Input
-                  type="number"
+                <Label htmlFor={`clip-${clip.id}-end`}>Fim (s)</Label>
+                <NumberInput
+                  id={`clip-${clip.id}-end`}
+                  value={clip.trimEnd}
+                  min={0}
+                  onCommit={(value) => updateClip(clip.id, { trimEnd: value })}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor={`clip-${clip.id}-volume`}>Volume</Label>
+                <NumberInput
+                  id={`clip-${clip.id}-volume`}
+                  value={clip.volume}
                   min={0}
                   max={2}
-                  step={0.1}
-                  value={clip.volume}
-                  onChange={(event) => updateClip(clip.id, { volume: Number(event.target.value) })}
+                  onCommit={(value) => updateClip(clip.id, { volume: value })}
                 />
               </div>
               <div className="flex items-center gap-1 self-end">
-                <Button variant="outline" size="sm" disabled={index === 0} onClick={() => moveClip(index, -1)}>
-                  ↑
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label={`Mover ${clip.name} para cima`}
+                  disabled={index === 0}
+                  onClick={() => moveClip(index, -1)}
+                >
+                  <ArrowUp className="size-4" aria-hidden="true" />
                 </Button>
                 <Button
                   variant="outline"
-                  size="sm"
+                  size="icon"
+                  aria-label={`Mover ${clip.name} para baixo`}
                   disabled={index === project.clips.length - 1}
                   onClick={() => moveClip(index, 1)}
                 >
-                  ↓
+                  <ArrowDown className="size-4" aria-hidden="true" />
                 </Button>
                 <Button
                   variant="ghost"
-                  size="sm"
+                  size="icon"
+                  aria-label={`Remover clipe ${clip.name}`}
+                  className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                   onClick={() => set({ clips: project.clips.filter((item) => item.id !== clip.id) })}
                 >
-                  remover
+                  <Trash2 className="size-4" aria-hidden="true" />
                 </Button>
               </div>
             </div>
@@ -310,9 +390,17 @@ export default function VideoPage() {
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-end gap-3">
             <div className="w-40 space-y-1">
-              <Label>Formato</Label>
-              <Select value={format} onValueChange={(value) => value && setFormat(value as RenderFormat)}>
-                <SelectTrigger>
+              <Label htmlFor="render-format">Formato</Label>
+              <Select
+                value={format}
+                onValueChange={(value) => value && setFormat(value as RenderFormat)}
+                items={[
+                  { value: '9:16', label: '9:16 (vertical)' },
+                  { value: '16:9', label: '16:9 (horizontal)' },
+                  { value: '1:1', label: '1:1 (quadrado)' }
+                ]}
+              >
+                <SelectTrigger id="render-format">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -322,33 +410,73 @@ export default function VideoPage() {
                 </SelectContent>
               </Select>
             </div>
-            <Button onClick={render} disabled={project.clips.length === 0}>
-              Renderizar
+            <Button
+              onClick={() => void render()}
+              disabled={project.clips.length === 0 || saving || activeJob}
+            >
+              {activeJob ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+              {activeJob ? 'Renderizando…' : dirty ? 'Salvar e renderizar' : 'Renderizar'}
             </Button>
           </div>
+          {dirty ? (
+            <p className="text-xs text-muted-foreground">
+              Há alterações não salvas — renderizar salva a timeline antes de enviar.
+            </p>
+          ) : null}
 
-          {jobs.length === 0 ? <p className="text-sm text-muted-foreground">nenhum render ainda</p> : null}
-          {jobs.map((job) => (
-            <div key={job.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-xs">
-              <span className="flex items-center gap-2">
-                <Badge variant="outline">{job.format}</Badge>
-                <span className={job.status === 'done' ? 'text-emerald-500' : job.status === 'error' ? 'text-destructive' : ''}>
-                  {job.status}
+          <div aria-live="polite" className="space-y-2">
+            {jobs.length === 0 ? (
+              <p className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">
+                Nenhum render ainda. Monte a timeline e clique em “Renderizar”.
+              </p>
+            ) : null}
+            {jobs.map((job) => (
+              <div
+                key={job.id}
+                className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-xs"
+              >
+                <span className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline">{job.format}</Badge>
+                  <span
+                    className={
+                      job.status === 'done'
+                        ? 'text-emerald-400'
+                        : job.status === 'error'
+                          ? 'text-destructive'
+                          : 'text-primary'
+                    }
+                  >
+                    {STATUS_LABEL[job.status]}
+                  </span>
+                  {job.error ? (
+                    <span className="max-w-md truncate text-destructive" title={job.error}>
+                      {job.error}
+                    </span>
+                  ) : null}
                 </span>
-                {job.error ? <span className="text-destructive">{job.error.slice(0, 120)}</span> : null}
-              </span>
-              {job.status === 'done' ? (
-                <span className="flex gap-3">
-                  <a className="underline" href={`/api/render-jobs/${job.id}/file`} target="_blank" rel="noreferrer">
-                    baixar mp4
-                  </a>
-                  <a className="underline" href={`/api/render-jobs/${job.id}/package`} target="_blank" rel="noreferrer">
-                    pacote json
-                  </a>
-                </span>
-              ) : null}
-            </div>
-          ))}
+                {job.status === 'done' ? (
+                  <span className="flex gap-3">
+                    <a
+                      className="underline underline-offset-4 hover:text-foreground"
+                      href={`/api/render-jobs/${job.id}/file`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      baixar mp4
+                    </a>
+                    <a
+                      className="underline underline-offset-4 hover:text-foreground"
+                      href={`/api/render-jobs/${job.id}/package`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      pacote json
+                    </a>
+                  </span>
+                ) : null}
+              </div>
+            ))}
+          </div>
         </CardContent>
       </Card>
 
@@ -358,12 +486,16 @@ export default function VideoPage() {
         </CardHeader>
         <CardContent className="flex flex-wrap items-end gap-3">
           <div className="w-64 space-y-1">
-            <Label>Faixa de áudio</Label>
+            <Label htmlFor="audio-asset">Faixa de áudio</Label>
             <Select
               value={project.audioAssetId ?? 'none'}
               onValueChange={(value) => set({ audioAssetId: value === 'none' ? null : value })}
+              items={[
+                { value: 'none', label: 'sem áudio' },
+                ...audios.map((audio) => ({ value: audio.id, label: audio.name }))
+              ]}
             >
-              <SelectTrigger>
+              <SelectTrigger id="audio-asset">
                 <SelectValue placeholder="sem áudio" />
               </SelectTrigger>
               <SelectContent>
@@ -377,16 +509,20 @@ export default function VideoPage() {
             </Select>
           </div>
           <div className="w-32 space-y-1">
-            <Label>Volume</Label>
-            <Input
-              type="number"
+            <Label htmlFor="audio-volume">Volume</Label>
+            <NumberInput
+              id="audio-volume"
+              value={project.audioVolume}
               min={0}
               max={2}
-              step={0.1}
-              value={project.audioVolume}
-              onChange={(event) => set({ audioVolume: Number(event.target.value) })}
+              onCommit={(value) => set({ audioVolume: value })}
             />
           </div>
+          {audios.length === 0 ? (
+            <p className="w-full text-xs text-muted-foreground">
+              Nenhum áudio na biblioteca. Envie um arquivo em Assets para adicionar uma faixa.
+            </p>
+          ) : null}
         </CardContent>
       </Card>
     </main>
@@ -418,18 +554,29 @@ function CaptionForm({
           event.currentTarget.reset()
         }}
       >
-        <Input name="text" placeholder="Texto da legenda" required />
-        <Input name="start" type="number" min={0} step={0.1} placeholder="início" required />
-        <Input name="end" type="number" min={0} step={0.1} placeholder="fim" required />
+        <Input name="text" aria-label="Texto da legenda" placeholder="Texto da legenda" required />
+        <Input name="start" aria-label="Início da legenda (s)" type="number" min={0} step={0.1} placeholder="início" required />
+        <Input name="end" aria-label="Fim da legenda (s)" type="number" min={0} step={0.1} placeholder="fim" required />
         <Button type="submit">Adicionar</Button>
       </form>
+      {captions.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          Nenhuma legenda ainda. Preencha texto, início e fim para adicionar.
+        </p>
+      ) : null}
       {captions.map((caption) => (
         <div key={caption.id} className="flex items-center justify-between border-t pt-2 text-xs">
           <span>
             {caption.start}s–{caption.end}s · {caption.text}
           </span>
-          <Button variant="ghost" size="sm" onClick={() => onRemove(caption.id)}>
-            remover
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={`Remover legenda "${caption.text}"`}
+            className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            onClick={() => onRemove(caption.id)}
+          >
+            Remover
           </Button>
         </div>
       ))}
@@ -463,26 +610,92 @@ function OverlayForm({
           event.currentTarget.reset()
         }}
       >
-        <Input name="text" placeholder="Texto do overlay" required />
-        <Input name="start" type="number" min={0} step={0.1} placeholder="início" required />
-        <Input name="end" type="number" min={0} step={0.1} placeholder="fim" required />
-        <select name="position" className="rounded-md border bg-background px-2 text-sm">
+        <Input name="text" aria-label="Texto do overlay" placeholder="Texto do overlay" required />
+        <Input name="start" aria-label="Início do overlay (s)" type="number" min={0} step={0.1} placeholder="início" required />
+        <Input name="end" aria-label="Fim do overlay (s)" type="number" min={0} step={0.1} placeholder="fim" required />
+        <select
+          name="position"
+          aria-label="Posição do overlay"
+          className="h-9 rounded-md border border-input bg-transparent px-2 text-sm"
+        >
           <option value="top">topo</option>
           <option value="center">centro</option>
           <option value="bottom">base</option>
         </select>
         <Button type="submit">Adicionar</Button>
       </form>
+      {overlays.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          Nenhum overlay ainda. Use para destacar chamadas durante o vídeo.
+        </p>
+      ) : null}
       {overlays.map((overlay) => (
         <div key={overlay.id} className="flex items-center justify-between border-t pt-2 text-xs">
           <span>
             {overlay.start}s–{overlay.end}s · {overlay.position} · {overlay.text}
           </span>
-          <Button variant="ghost" size="sm" onClick={() => onRemove(overlay.id)}>
-            remover
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={`Remover overlay "${overlay.text}"`}
+            className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            onClick={() => onRemove(overlay.id)}
+          >
+            Remover
           </Button>
         </div>
       ))}
     </>
+  )
+}
+
+function NumberInput({
+  id,
+  value,
+  min = 0,
+  max,
+  onCommit
+}: {
+  id: string
+  value: number
+  min?: number
+  max?: number
+  onCommit: (value: number) => void
+}) {
+  const [text, setText] = useState(String(value))
+
+  useEffect(() => {
+    setText(String(value))
+  }, [value])
+
+  const commit = () => {
+    const parsed = Number(text.replace(',', '.'))
+    if (!Number.isFinite(parsed)) {
+      setText(String(value))
+      return
+    }
+    const clamped = Math.min(max ?? Number.POSITIVE_INFINITY, Math.max(min, parsed))
+    setText(String(clamped))
+    if (clamped !== value) onCommit(clamped)
+  }
+
+  return (
+    <Input
+      id={id}
+      type="number"
+      inputMode="decimal"
+      min={min}
+      max={max}
+      step={0.1}
+      value={text}
+      onChange={(event) => setText(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          event.currentTarget.blur()
+        }
+      }}
+    />
   )
 }

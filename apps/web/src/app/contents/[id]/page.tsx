@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { ArrowDown, ArrowUp } from 'lucide-react'
 import type { Content, Script, ScriptStatus, Scene } from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
 import { AgentPanel } from './agent-panel'
@@ -15,6 +16,11 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 const SCRIPT_STATUS: ScriptStatus[] = ['draft', 'review', 'approved']
+const SCRIPT_LABEL: Record<ScriptStatus, string> = {
+  draft: 'rascunho',
+  review: 'em revisão',
+  approved: 'aprovado'
+}
 
 function confirmDelete(name: string, cascades: string[] = []): boolean {
   const impact = cascades.length ? `\n\nTambém serão apagados:\n- ${cascades.join('\n- ')}` : ''
@@ -53,7 +59,7 @@ function ScriptCard({
       <CardHeader className="flex-row items-center justify-between gap-2">
         <CardTitle className="flex items-center gap-2 text-base">
           Versão {script.version}
-          <Badge variant="outline">{script.status}</Badge>
+          <Badge variant="outline">{SCRIPT_LABEL[script.status]}</Badge>
         </CardTitle>
         <div className="flex items-center gap-2">
           <Select
@@ -66,14 +72,15 @@ function ScriptCard({
                 setError(errorMessage(err))
               }
             }}
+            items={SCRIPT_STATUS.map((status) => ({ value: status, label: SCRIPT_LABEL[status] }))}
           >
-            <SelectTrigger className="h-8 w-32">
+            <SelectTrigger className="h-8 w-32" aria-label={`Status do roteiro v${script.version}`}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {SCRIPT_STATUS.map((status) => (
                 <SelectItem key={status} value={status}>
-                  {status}
+                  {SCRIPT_LABEL[status]}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -208,9 +215,8 @@ export default function ContentPage() {
     next[target] = current
     setError(null)
     try {
-      await api.request(`/api/contents/${contentId}/scenes/order`, {
-        method: 'PUT',
-        body: JSON.stringify({ ids: next.map((s) => s.id) })
+      await api.put(`/api/contents/${contentId}/scenes/order`, {
+        ids: next.map((scene) => scene.id)
       })
       await load()
     } catch (err) {
@@ -251,9 +257,15 @@ export default function ContentPage() {
       </header>
 
       {error ? (
-        <p className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive whitespace-pre-wrap">
-          {error}
-        </p>
+        <div
+          role="alert"
+          className="flex gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm"
+        >
+          <div className="space-y-1">
+            <p className="font-medium text-destructive">Não foi possível concluir</p>
+            <p className="whitespace-pre-wrap text-muted-foreground">{error}</p>
+          </div>
+        </div>
       ) : null}
 
       <Card>
@@ -314,9 +326,15 @@ export default function ContentPage() {
             </Button>
           </form>
 
+          {scenes.length === 0 ? (
+            <p className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">
+              Nenhuma cena ainda. Descreva a primeira no formulário acima.
+            </p>
+          ) : null}
+
           <ol className="space-y-2">
             {scenes.map((scene, index) => (
-              <li key={scene.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+              <li key={scene.id} className="flex flex-wrap items-center justify-between gap-2 border-t py-2">
                 <div className="text-sm">
                   <span className="font-medium">
                     {scene.position}. {scene.title}
@@ -330,27 +348,40 @@ export default function ContentPage() {
                   ) : null}
                 </div>
                 <div className="flex items-center gap-1">
-                  <Button variant="outline" size="sm" disabled={index === 0} onClick={() => move(index, -1)}>
-                    ↑
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    aria-label={`Mover cena ${scene.title} para cima`}
+                    disabled={index === 0}
+                    onClick={() => move(index, -1)}
+                  >
+                    <ArrowUp className="size-4" aria-hidden="true" />
                   </Button>
                   <Button
                     variant="outline"
-                    size="sm"
+                    size="icon"
+                    aria-label={`Mover cena ${scene.title} para baixo`}
                     disabled={index === scenes.length - 1}
                     onClick={() => move(index, 1)}
                   >
-                    ↓
+                    <ArrowDown className="size-4" aria-hidden="true" />
                   </Button>
                   <Button
                     variant="ghost"
                     size="sm"
+                    className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                     onClick={async () => {
                       if (!confirmDelete(`cena ${index + 1}`)) return
-                      await api.delete(`/api/scenes/${scene.id}`)
-                      await load()
+                      setError(null)
+                      try {
+                        await api.delete(`/api/scenes/${scene.id}`)
+                        await load()
+                      } catch (err) {
+                        setError(errorMessage(err))
+                      }
                     }}
                   >
-                    remover
+                    Remover
                   </Button>
                 </div>
               </li>
