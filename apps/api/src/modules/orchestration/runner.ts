@@ -87,10 +87,14 @@ export function listAgentSkills(): AgentSkill[] {
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
-function readSkillInstructions(skill: string) {
+export function readSkillInstructions(skill: string) {
   const file = path.join(skillsDir(), skill, 'SKILL.md')
   if (!fs.existsSync(file)) return ''
-  return fs.readFileSync(file, 'utf8')
+  const raw = fs.readFileSync(file, 'utf8')
+  // Remove o frontmatter YAML: o prompt nao pode comecar com "---",
+  // senao o CLI do OpenCode interpreta como flags.
+  const withoutFrontmatter = raw.startsWith('---') ? raw.slice(raw.indexOf('---', 3) + 3) : raw
+  return withoutFrontmatter.trim()
 }
 
 function extractText(stdout: string) {
@@ -131,13 +135,14 @@ export function runAgent(input: AgentRunnerInput): AgentRunnerOutput {
     `Pedido do usuário:\n${input.prompt}`
 
   const result = spawnSync(
-    'opencode',
-    ['run', '--model', AGENT_MODELS[input.model], '--format', 'json', fullPrompt],
+    resolveOpencodeBin(),
+    ['run', '--agent', 'content-writer', '--model', AGENT_MODELS[input.model], '--format', 'json', fullPrompt],
     {
       cwd: projectRoot(),
       encoding: 'utf8',
       timeout: 180_000,
-      shell: process.platform === 'win32',
+      shell: false,
+      env: safeEnv(),
       maxBuffer: 10 * 1024 * 1024
     }
   )

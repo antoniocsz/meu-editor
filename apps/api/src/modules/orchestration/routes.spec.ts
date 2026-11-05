@@ -84,6 +84,13 @@ describe('runner safety', () => {
     expect(result.error).toMatch(/muito longo/)
   })
 
+  it('remove o frontmatter da skill para não virar flag do CLI', async () => {
+    const { readSkillInstructions } = await import('./runner')
+    const instructions = readSkillInstructions('art-director')
+    expect(instructions.startsWith('---')).toBe(false)
+    expect(instructions).toContain('# Diretor de arte')
+  })
+
   it('resolve um executável do OpenCode', async () => {
     const { resolveOpencodeBin } = await import('./runner')
     expect(typeof resolveOpencodeBin()).toBe('string')

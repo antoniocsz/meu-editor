@@ -1,8 +1,19 @@
 'use client'
 
 import { useParams } from 'next/navigation'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Asset, Thumbnail, ThumbnailConfig } from '@saas/contracts'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { Loader2, Sparkles } from 'lucide-react'
+import { AGENT_MODELS } from '@saas/contracts'
+import type {
+  AgentModel,
+  Asset,
+  ImageProviderId,
+  ImageProviderInfo,
+  Thumbnail,
+  ThumbnailArtInput,
+  ThumbnailArtResult,
+  ThumbnailConfig
+} from '@saas/contracts'
 import { ContentFlow } from '@/components/content-flow'
 import { FieldLabel } from '@/components/field-hint'
 import { api, errorMessage } from '@/lib/api'
@@ -36,6 +47,14 @@ export default function ThumbnailsPage() {
   const [name, setName] = useState('Thumbnail')
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [providers, setProviders] = useState<ImageProviderInfo[]>([
+    { id: 'manual', name: 'Manual (SVG gerado localmente)', available: true }
+  ])
+  const [provider, setProvider] = useState<ImageProviderId>('manual')
+  const [model, setModel] = useState<AgentModel>('glm-5.3-flash')
+  const [idea, setIdea] = useState('')
+  const [artPrompt, setArtPrompt] = useState<string | null>(null)
+  const [generatingArt, setGeneratingArt] = useState(false)
 
   const load = useCallback(async () => {
     const [assets, list] = await Promise.all([
@@ -48,6 +67,14 @@ export default function ThumbnailsPage() {
 
   useEffect(() => {
     load().catch((err) => setError(errorMessage(err)))
+    api
+      .get<ImageProviderInfo[]>('/api/image-providers')
+      .then((items) => {
+        setProviders(items)
+        const firstAvailable = items.find((item) => item.available)
+        if (firstAvailable) setProvider(firstAvailable.id)
+      })
+      .catch(() => {})
   }, [load])
 
   const backgroundUrl = config.backgroundAssetId
@@ -94,6 +121,43 @@ export default function ThumbnailsPage() {
     }, 'image/png')
   }
 
+  const generateArt = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setError(null)
+    setMessage(null)
+    setGeneratingArt(true)
+    try {
+      const payload: ThumbnailArtInput = {
+        provider,
+        model,
+        width: 1280,
+        height: 720
+      }
+      if (idea.trim()) payload.idea = idea.trim()
+
+      const result = await api.post<ThumbnailArtResult>(
+        `/api/contents/${contentId}/thumbnails/art`,
+        payload
+      )
+
+      const assetId = result.assetId
+      if (result.status === 'done' && assetId) {
+        setConfig((current) => ({ ...current, backgroundAssetId: assetId }))
+        setArtPrompt(result.prompt ?? null)
+        setIdea('')
+        setMessage('Arte gerada e aplicada como fundo. Ajuste o texto e salve a variação.')
+        await load()
+      } else {
+        setError(result.message ?? 'não foi possível gerar a arte')
+        if (result.prompt) setArtPrompt(result.prompt)
+      }
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setGeneratingArt(false)
+    }
+  }
+
   const loadThumbnail = (thumbnail: Thumbnail) => {
     setConfig(thumbnail.config)
     setName(thumbnail.name)
@@ -129,6 +193,97 @@ export default function ThumbnailsPage() {
       <p aria-live="polite" className="min-h-5 text-sm text-muted-foreground">
         {message}
       </p>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-1.5 text-base">
+            <Sparkles className="size-4 text-primary" aria-hidden="true" />
+            Gerar arte com agente
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-xs text-muted-foreground">
+            O agente <code>art-director</code> escreve o prompt visual e o provider gera a imagem de
+            fundo. Depois ajuste título/subtítulo e salve a variação.
+          </p>
+          <form className="flex flex-wrap items-end gap-2" onSubmit={generateArt}>
+            <div className="min-w-48 flex-1 space-y-1">
+              <FieldLabel
+                htmlFor="art-idea"
+                hint="Briefing opcional: clima, cores, elemento principal. Sem ele, o agente usa o título do conteúdo."
+              >
+                Ideia / briefing
+              </FieldLabel>
+              <Input
+                id="art-idea"
+                value={idea}
+                onChange={(event) => setIdea(event.target.value)}
+                placeholder="Ex.: fundo escuro, personagem à direita"
+              />
+            </div>
+            <div className="w-full space-y-1 sm:w-52">
+              <FieldLabel hint="manual gera SVG local; OpenAI exige OPENAI_API_KEY configurada.">
+                Provider
+              </FieldLabel>
+              <Select
+                value={provider}
+                onValueChange={(value) => value && setProvider(value as ImageProviderId)}
+                items={providers.map((item) => ({ value: item.id, label: item.name }))}
+              >
+                <SelectTrigger aria-label="Provider de imagem">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {providers.map((item) => (
+                    <SelectItem key={item.id} value={item.id} disabled={!item.available}>
+                      {item.name}
+                      {item.available ? '' : ' (não configurado)'}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="w-full space-y-1 sm:w-44">
+              <FieldLabel hint="Modelo do agente que escreve o prompt visual.">Modelo</FieldLabel>
+              <Select
+                value={model}
+                onValueChange={(value) => value && setModel(value as AgentModel)}
+                items={Object.keys(AGENT_MODELS).map((item) => ({ value: item, label: item }))}
+              >
+                <SelectTrigger aria-label="Modelo do agente">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.keys(AGENT_MODELS).map((item) => (
+                    <SelectItem key={item} value={item}>
+                      {item}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <Button type="submit" disabled={generatingArt}>
+              {generatingArt ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Sparkles className="size-4" aria-hidden="true" />
+              )}
+              {generatingArt ? 'Gerando arte…' : 'Gerar arte'}
+            </Button>
+          </form>
+
+          {artPrompt ? (
+            <details className="rounded-md border bg-background/40 p-2 text-xs">
+              <summary className="cursor-pointer text-muted-foreground">
+                Prompt visual gerado
+              </summary>
+              <pre className="mt-2 whitespace-pre-wrap font-sans text-muted-foreground">
+                {artPrompt}
+              </pre>
+            </details>
+          ) : null}
+        </CardContent>
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
         <Card>

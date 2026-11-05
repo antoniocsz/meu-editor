@@ -1,6 +1,6 @@
 import type { ImageGenerateInput, ImageGenerateResult, ImageProviderInfo } from '@saas/contracts'
 import type { Db } from '../../storage'
-import { saveAssetBuffer } from '../../storage'
+import { removeAssetFile, saveAssetBuffer } from '../../storage'
 import { createAsset } from '../assets/repository'
 
 const ESCAPES: Record<string, string> = {
@@ -41,7 +41,10 @@ function manualSvg(prompt: string, width: number, height: number) {
   const lines = prompt.match(/.{1,42}(\s|$)/g) ?? [prompt]
   const text = lines
     .slice(0, 8)
-    .map((line, index) => `<text x="48" y="${120 + index * 54}" font-size="40" fill="#e5e7eb">${escapeXml(line.trim())}</text>`)
+    .map(
+      (line, index) =>
+        `<text x="48" y="${120 + index * 54}" font-size="40" fill="#e5e7eb">${escapeXml(line.trim())}</text>`
+    )
     .join('')
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
   <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f172a"/><stop offset="1" stop-color="#1e293b"/></linearGradient></defs>
@@ -51,7 +54,103 @@ function manualSvg(prompt: string, width: number, height: number) {
 </svg>`
 }
 
-export function generateImage(db: Db, input: ImageGenerateInput): ImageGenerateResult {
+function saveGenerated(
+  db: Db,
+  input: ImageGenerateInput,
+  buffer: Buffer,
+  mime: string,
+  extension: string,
+  name: string,
+  tags: string[]
+): { assetId: string } {
+  const saved = saveAssetBuffer(buffer, `generated-${Date.now()}.${extension}`)
+  try {
+    const asset = createAsset(db, {
+      contentId: input.contentId ?? null,
+      name: name.slice(0, 80) || 'Imagem gerada',
+      kind: 'image',
+      mime,
+      size: saved.size,
+      width: input.width ?? null,
+      height: input.height ?? null,
+      tags,
+      fileName: saved.fileName
+    })
+    return { assetId: asset.id }
+  } catch (error) {
+    removeAssetFile(saved.fileName)
+    throw error
+  }
+}
+
+/** Tamanhos suportados pelo gpt-image-1, escolhidos pela proporção pedida. */
+function openAiSize(width?: number, height?: number) {
+  const ratio = (width ?? 1024) / (height ?? 1024)
+  if (ratio > 1.15) return '1536x1024'
+  if (ratio < 0.87) return '1024x1536'
+  return '1024x1024'
+}
+
+async function openAiImage(db: Db, input: ImageGenerateInput): Promise<ImageGenerateResult> {
+  const apiKey = process.env.OPENAI_API_KEY
+  if (!apiKey) {
+    return { provider: 'openai', status: 'unsupported', message: 'defina OPENAI_API_KEY' }
+  }
+
+  try {
+    const response = await fetch('https://api.openai.com/v1/images/generations', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${apiKey}`,
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: process.env.OPENAI_IMAGE_MODEL ?? 'gpt-image-1',
+        prompt: input.prompt,
+        size: openAiSize(input.width, input.height),
+        n: 1
+      }),
+      signal: AbortSignal.timeout(120_000)
+    })
+
+    if (!response.ok) {
+      const detail = (await response.text()).slice(0, 240)
+      return {
+        provider: 'openai',
+        status: 'error',
+        message: `OpenAI respondeu ${response.status}: ${detail}`
+      }
+    }
+
+    const body = (await response.json()) as { data?: Array<{ b64_json?: string }> }
+    const base64 = body.data?.[0]?.b64_json
+    if (!base64) {
+      return { provider: 'openai', status: 'error', message: 'OpenAI não retornou b64_json' }
+    }
+
+    return {
+      provider: 'openai',
+      status: 'done',
+      ...saveGenerated(
+        db,
+        input,
+        Buffer.from(base64, 'base64'),
+        'image/png',
+        'png',
+        input.prompt,
+        ['generated', 'openai']
+      )
+    }
+  } catch (error) {
+    return {
+      provider: 'openai',
+      status: 'error',
+      message: error instanceof Error ? error.message : String(error)
+    }
+  }
+}
+
+export async function generateImage(db: Db, input: ImageGenerateInput): Promise<ImageGenerateResult> {
   const provider = listProviders().find((item) => item.id === input.provider)
   if (!provider) {
     return { provider: input.provider, status: 'error', message: `provider desconhecido: ${input.provider}` }
@@ -60,18 +159,19 @@ export function generateImage(db: Db, input: ImageGenerateInput): ImageGenerateR
   if (input.provider === 'manual') {
     const width = input.width ?? 1080
     const height = input.height ?? 1920
-    const svg = manualSvg(input.prompt, width, height)
-    const saved = saveAssetBuffer(Buffer.from(svg), `generated-${Date.now()}.svg`)
-    const asset = createAsset(db, {
-      contentId: input.contentId ?? null,
-      name: input.prompt.slice(0, 60) || 'Imagem gerada',
-      kind: 'image',
-      mime: 'image/svg+xml',
-      size: saved.size,
-      tags: ['generated', 'manual'],
-      fileName: saved.fileName
-    })
-    return { provider: 'manual', status: 'done', assetId: asset.id }
+    return {
+      provider: 'manual',
+      status: 'done',
+      ...saveGenerated(
+        db,
+        input,
+        Buffer.from(manualSvg(input.prompt, width, height)),
+        'image/svg+xml',
+        'svg',
+        input.prompt,
+        ['generated', 'manual']
+      )
+    }
   }
 
   if (!provider.available) {
@@ -82,9 +182,11 @@ export function generateImage(db: Db, input: ImageGenerateInput): ImageGenerateR
     }
   }
 
+  if (input.provider === 'openai') return openAiImage(db, input)
+
   return {
     provider: input.provider,
     status: 'unsupported',
-    message: 'provider configurado, mas a integração ainda não foi implementada (stub)'
+    message: `${provider.name} está configurado, mas a integração ainda não foi implementada`
   }
 }

@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify'
-import type { ThumbnailInput } from '@saas/contracts'
+import { AGENT_MODELS } from '@saas/contracts'
+import type { ThumbnailArtInput, ThumbnailInput } from '@saas/contracts'
 import type { Db } from '../../storage'
 import {
   createThumbnail,
@@ -8,6 +9,7 @@ import {
   listThumbnails,
   updateThumbnail
 } from './thumbnails'
+import { generateThumbnailArt } from './thumbnails-art'
 
 const configSchema = {
   type: 'object',
@@ -38,6 +40,19 @@ const createBody = {
 
 const patchBody = { ...createBody, minProperties: 1 } as const
 
+const artBody = {
+  type: 'object',
+  required: ['provider'],
+  additionalProperties: false,
+  properties: {
+    idea: { type: 'string', maxLength: 2000 },
+    provider: { type: 'string', enum: ['manual', 'openai', 'gemini', 'comfyui'] },
+    model: { type: 'string', enum: Object.keys(AGENT_MODELS) },
+    width: { type: 'integer', minimum: 64, maximum: 4096 },
+    height: { type: 'integer', minimum: 64, maximum: 4096 }
+  }
+}
+
 type IdParams = { id: string }
 type ContentParams = { contentId: string }
 
@@ -53,6 +68,16 @@ export function registerThumbnailRoutes(app: FastifyInstance, db: Db) {
       return createThumbnail(db, req.params.contentId, req.body)
     }
   )
+  app.post<{ Params: ContentParams; Body: ThumbnailArtInput }>(
+    '/api/contents/:contentId/thumbnails/art',
+    { schema: { body: artBody } },
+    async (req, reply) => {
+      const result = await generateThumbnailArt(db, req.params.contentId, req.body)
+      reply.code(result.status === 'done' ? 201 : result.status === 'unsupported' ? 501 : 502)
+      return result
+    }
+  )
+
   app.get<{ Params: IdParams }>('/api/thumbnails/:id', async (req) => getThumbnail(db, req.params.id))
   app.patch<{ Params: IdParams; Body: ThumbnailInput }>(
     '/api/thumbnails/:id',

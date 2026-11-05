@@ -23,7 +23,7 @@ export function registerProviderRoutes(app: FastifyInstance, db: Db) {
     '/api/image-providers/generate',
     { schema: { body: generateBody } },
     async (req, reply) => {
-      const result = generateImage(db, req.body)
+      const result = await generateImage(db, req.body)
       if (result.status === 'done') {
         reply.code(201)
       } else if (result.status === 'unsupported') {
