@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import type { Asset, ImageGenerateResult, ImageProviderInfo } from '@saas/contracts'
-import { FieldLabel } from '@/components/field-hint'
 import { api, errorMessage } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Field, FieldAction } from '@/components/ui/field'
+import { FileInput } from '@/components/ui/file-input'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -143,9 +144,15 @@ export default function AssetsPage() {
           <CardTitle>Gerar imagem</CardTitle>
         </CardHeader>
         <CardContent>
-          <form className="flex flex-wrap items-end gap-3" onSubmit={generate}>
-            <div className="w-56 space-y-1">
-              <FieldLabel htmlFor="image-provider" hint="manual gera um SVG local; outros providers exigem configuração de chave.">Provider</FieldLabel>
+          <form
+            className="grid gap-3 md:grid-cols-[14rem_minmax(0,1fr)_auto]"
+            onSubmit={generate}
+          >
+            <Field
+              htmlFor="image-provider"
+              label="Provider"
+              hint="manual gera um SVG local; outros providers exigem configuração de chave."
+            >
               <Select
                 value={provider}
                 onValueChange={(value) => value && setProvider(value)}
@@ -154,7 +161,7 @@ export default function AssetsPage() {
                   label: item.available ? item.name : `${item.name} (não configurado)`
                 }))}
               >
-                <SelectTrigger id="image-provider">
+                <SelectTrigger id="image-provider" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -165,14 +172,24 @@ export default function AssetsPage() {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="flex-1 space-y-1">
-              <FieldLabel htmlFor="gen-prompt" hint="Descreva a imagem: assunto, estilo e enquadramento.">Prompt / conceito</FieldLabel>
-              <Textarea id="gen-prompt" rows={2} value={prompt} onChange={(event) => setPrompt(event.target.value)} />
-            </div>
-            <Button type="submit" disabled={generating || !prompt}>
-              {generating ? 'Gerando…' : 'Gerar imagem'}
-            </Button>
+            </Field>
+            <Field
+              htmlFor="gen-prompt"
+              label="Prompt / conceito"
+              hint="Descreva a imagem: assunto, estilo e enquadramento."
+            >
+              <Textarea
+                id="gen-prompt"
+                rows={2}
+                value={prompt}
+                onChange={(event) => setPrompt(event.target.value)}
+              />
+            </Field>
+            <FieldAction>
+              <Button type="submit" disabled={generating || !prompt}>
+                {generating ? 'Gerando…' : 'Gerar imagem'}
+              </Button>
+            </FieldAction>
           </form>
         </CardContent>
       </Card>
@@ -182,27 +199,33 @@ export default function AssetsPage() {
           <CardTitle>Novo asset</CardTitle>
         </CardHeader>
         <CardContent>
-          <form className="flex flex-wrap items-end gap-3" onSubmit={upload}>
-            <div className="flex-1 space-y-1">
-              <FieldLabel htmlFor="asset-file" hint="Imagem, vídeo, áudio ou PDF até 50 MB. O tipo real é validado no upload.">Arquivo</FieldLabel>
-              <Input
+          <form
+            className="grid gap-3 md:grid-cols-[minmax(0,1fr)_14rem_auto]"
+            onSubmit={upload}
+          >
+            <Field
+              htmlFor="asset-file"
+              label="Arquivo"
+              hint="Imagem, vídeo, áudio ou PDF até 50 MB. O tipo real é validado no upload."
+            >
+              <FileInput
                 id="asset-file"
                 name="file"
-                type="file"
                 accept="image/*,video/*,audio/*,application/pdf"
-                required
               />
-              <p className="text-xs text-muted-foreground">
-                Imagem, vídeo, áudio ou PDF até 50 MB.
-              </p>
-            </div>
-            <div className="w-56 space-y-1">
-              <FieldLabel htmlFor="asset-tags" hint="Separe por vírgula para filtrar a biblioteca depois.">Tags</FieldLabel>
+            </Field>
+            <Field
+              htmlFor="asset-tags"
+              label="Tags"
+              hint="Separe por vírgula para filtrar a biblioteca depois."
+            >
               <Input id="asset-tags" name="tags" placeholder="capa, thumbnail" />
-            </div>
-            <Button type="submit" disabled={uploading}>
-              {uploading ? 'Enviando…' : 'Enviar'}
-            </Button>
+            </Field>
+            <FieldAction>
+              <Button type="submit" disabled={uploading}>
+                {uploading ? 'Enviando…' : 'Enviar'}
+              </Button>
+            </FieldAction>
           </form>
         </CardContent>
       </Card>
