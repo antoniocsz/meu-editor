@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { AlertTriangle } from 'lucide-react'
 import type { Brand, Campaign, Content, ContentStatus, Product } from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
@@ -23,6 +24,24 @@ const STATUSES: ContentStatus[] = ['draft', 'in_progress', 'ready', 'exported']
 function confirmDelete(name: string, cascades: string[] = []): boolean {
   const impact = cascades.length ? `\n\nTambém serão apagados:\n- ${cascades.join('\n- ')}` : ''
   return window.confirm(`Remover "${name}"?${impact}\n\nEssa ação não pode ser desfeita.`)
+}
+
+function EmptyState({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">
+      {children}
+    </p>
+  )
+}
+
+function ListSkeleton() {
+  return (
+    <div className="space-y-2" aria-hidden="true">
+      {Array.from({ length: 3 }).map((_, index) => (
+        <div key={index} className="h-8 animate-pulse rounded-md bg-muted/60" />
+      ))}
+    </div>
+  )
 }
 
 export default function StudioPage() {
@@ -78,36 +97,42 @@ export default function StudioPage() {
 
   return (
     <main className="mx-auto max-w-7xl space-y-6 p-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">meu-editor</h1>
-          <p className="text-sm text-muted-foreground">
-            Estúdio de mídia — campanhas, roteiros, thumbnails e vídeos
+      <header className="space-y-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Estúdio</h1>
+          <p className="max-w-2xl text-sm text-muted-foreground">
+            Organize marcas, produtos, campanhas e conteúdos. Abra um conteúdo para escrever o
+            roteiro, montar a timeline e renderizar.
           </p>
         </div>
-        <Badge variant="outline">
-          {brands.length} marcas · {products.length} produtos · {campaigns.length} campanhas ·{' '}
-          {contents.length} conteúdos
-        </Badge>
-        <Link
-          href="/assets"
-          className="inline-flex h-9 items-center rounded-md border border-input bg-background px-4 text-sm font-medium shadow-xs hover:bg-accent hover:text-accent-foreground"
-        >
-          Assets
-        </Link>
+        <div className="flex flex-wrap items-center gap-2" aria-label="Resumo do estúdio">
+          <Badge variant="secondary">{brands.length} marcas</Badge>
+          <Badge variant="secondary">{products.length} produtos</Badge>
+          <Badge variant="secondary">{campaigns.length} campanhas</Badge>
+          <Badge variant="secondary">{contents.length} conteúdos</Badge>
+        </div>
       </header>
 
       {error ? (
-        <p className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive whitespace-pre-wrap">
-          {error}
-        </p>
+        <div
+          role="alert"
+          className="flex gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm"
+        >
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
+          <div className="space-y-1">
+            <p className="font-medium text-destructive">Não foi possível concluir a ação</p>
+            <p className="whitespace-pre-wrap text-muted-foreground">{error}</p>
+          </div>
+        </div>
       ) : null}
-      {loading ? <p className="text-sm text-muted-foreground">carregando…</p> : null}
 
       <section className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Marcas</CardTitle>
+            <CardTitle className="flex items-center justify-between text-base">
+              Marcas
+              <Badge variant="secondary">{brands.length}</Badge>
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <form
@@ -124,9 +149,14 @@ export default function StudioPage() {
               </div>
               <Button type="submit">Criar</Button>
             </form>
-            <ul className="space-y-2 text-sm">
+            {loading ? (
+              <ListSkeleton />
+            ) : brands.length === 0 ? (
+              <EmptyState>Nenhuma marca ainda. Crie a primeira no formulário acima.</EmptyState>
+            ) : null}
+            <ul className={loading ? 'hidden' : 'divide-y text-sm'}>
               {brands.map((brand) => (
-                <li key={brand.id} className="flex items-center justify-between border-t pt-2">
+                <li key={brand.id} className="flex items-center justify-between gap-2 py-2">
                   <span>{brand.name}</span>
                   <Button
                     variant="ghost"
@@ -149,8 +179,9 @@ export default function StudioPage() {
                         return
                       run(() => api.delete(`/api/brands/${brand.id}`))
                     }}
+                    className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                   >
-                    remover
+                    Remover
                   </Button>
                 </li>
               ))}
@@ -160,7 +191,10 @@ export default function StudioPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Produtos</CardTitle>
+            <CardTitle className="flex items-center justify-between text-base">
+              Produtos
+              <Badge variant="secondary">{products.length}</Badge>
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <form
@@ -172,7 +206,7 @@ export default function StudioPage() {
               <div className="w-40 space-y-1">
                 <Label>Marca</Label>
                 <Select value={brandId} onValueChange={(value) => setBrandId(value ?? '')}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Marca">
                     <SelectValue placeholder="Marca…" />
                   </SelectTrigger>
                   <SelectContent>
@@ -192,9 +226,14 @@ export default function StudioPage() {
                 Criar
               </Button>
             </form>
-            <ul className="space-y-2 text-sm">
+            {loading ? (
+              <ListSkeleton />
+            ) : products.length === 0 ? (
+              <EmptyState>Nenhum produto ainda. Escolha uma marca e crie o primeiro.</EmptyState>
+            ) : null}
+            <ul className={loading ? 'hidden' : 'divide-y text-sm'}>
               {products.map((product) => (
-                <li key={product.id} className="flex items-center justify-between border-t pt-2">
+                <li key={product.id} className="flex items-center justify-between gap-2 py-2">
                   <span>{product.name}</span>
                   <Button
                     variant="ghost"
@@ -213,8 +252,9 @@ export default function StudioPage() {
                         return
                       run(() => api.delete(`/api/products/${product.id}`))
                     }}
+                    className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                   >
-                    remover
+                    Remover
                   </Button>
                 </li>
               ))}
@@ -224,7 +264,10 @@ export default function StudioPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Campanhas</CardTitle>
+            <CardTitle className="flex items-center justify-between text-base">
+              Campanhas
+              <Badge variant="secondary">{campaigns.length}</Badge>
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <form
@@ -243,7 +286,7 @@ export default function StudioPage() {
               <div className="w-40 space-y-1">
                 <Label>Produto</Label>
                 <Select value={productId} onValueChange={(value) => setProductId(value ?? '')}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Produto">
                     <SelectValue placeholder="Produto…" />
                   </SelectTrigger>
                   <SelectContent>
@@ -267,9 +310,14 @@ export default function StudioPage() {
                 Criar
               </Button>
             </form>
-            <ul className="space-y-2 text-sm">
+            {loading ? (
+              <ListSkeleton />
+            ) : campaigns.length === 0 ? (
+              <EmptyState>Nenhuma campanha ainda. Crie uma para agrupar conteúdos.</EmptyState>
+            ) : null}
+            <ul className={loading ? 'hidden' : 'divide-y text-sm'}>
               {campaigns.map((campaign) => (
-                <li key={campaign.id} className="flex items-center justify-between border-t pt-2">
+                <li key={campaign.id} className="flex items-center justify-between gap-2 py-2">
                   <span>{campaign.name}</span>
                   <Button
                     variant="ghost"
@@ -279,8 +327,9 @@ export default function StudioPage() {
                       if (!confirmDelete(campaign.name, [`${campaignContents.length} conteúdo(s)`])) return
                       run(() => api.delete(`/api/campaigns/${campaign.id}`))
                     }}
+                    className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                   >
-                    remover
+                    Remover
                   </Button>
                 </li>
               ))}
@@ -290,7 +339,10 @@ export default function StudioPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Conteúdos</CardTitle>
+            <CardTitle className="flex items-center justify-between text-base">
+              Conteúdos
+              <Badge variant="secondary">{contents.length}</Badge>
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <form
@@ -302,7 +354,7 @@ export default function StudioPage() {
               <div className="w-40 space-y-1">
                 <Label>Campanha</Label>
                 <Select value={campaignId} onValueChange={(value) => setCampaignId(value ?? '')}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Campanha">
                     <SelectValue placeholder="Campanha…" />
                   </SelectTrigger>
                   <SelectContent>
@@ -321,7 +373,7 @@ export default function StudioPage() {
               <div className="w-36 space-y-1">
                 <Label>Formato</Label>
                 <Select value={format} onValueChange={(value) => setFormat(value ?? 'video')}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Formato">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -337,9 +389,14 @@ export default function StudioPage() {
                 Criar
               </Button>
             </form>
-            <ul className="space-y-2 text-sm">
+            {loading ? (
+              <ListSkeleton />
+            ) : contents.length === 0 ? (
+              <EmptyState>Nenhum conteúdo ainda. Escolha uma campanha e crie o primeiro.</EmptyState>
+            ) : null}
+            <ul className={loading ? 'hidden' : 'divide-y text-sm'}>
               {contents.map((content) => (
-                <li key={content.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+                <li key={content.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <Link className="font-medium underline-offset-4 hover:underline" href={`/contents/${content.id}`}>
                     {content.title}
                   </Link>
@@ -351,7 +408,7 @@ export default function StudioPage() {
                         if (value) run(() => api.patch(`/api/contents/${content.id}`, { status: value }))
                       }}
                     >
-                      <SelectTrigger className="h-8 w-32">
+                      <SelectTrigger aria-label={`Status de ${content.title}`} className="h-8 w-32">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
