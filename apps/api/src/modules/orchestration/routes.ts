@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify'
-import type { AgentModel, AgentRunInput } from '@saas/contracts'
+import type { AgentModel, AgentRunInput, AgentSkillCategory } from '@saas/contracts'
 import { AGENT_MODELS } from '@saas/contracts'
 import type { Db } from '../../storage'
+import { buildContentContext } from './context'
 import { createAgentRun, listAgentRuns } from './repository'
 import { listAgentSkills, runAgent } from './runner'
 
@@ -27,8 +28,23 @@ const listQuerySchema = {
   }
 }
 
+const skillsQuerySchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    category: { type: 'string', enum: ['content', 'dev', 'all'] }
+  }
+}
+
 export function registerOrchestrationRoutes(app: FastifyInstance, db: Db) {
-  app.get('/api/agents/skills', async () => listAgentSkills())
+  app.get<{ Querystring: { category?: AgentSkillCategory | 'all' } }>(
+    '/api/agents/skills',
+    { schema: { querystring: skillsQuerySchema } },
+    async (req) => {
+      const category = req.query.category ?? 'content'
+      return listAgentSkills(category === 'all' ? {} : { category })
+    }
+  )
 
   app.get<{ Querystring: { contentId?: string; limit?: number; offset?: number } }>(
     '/api/agent-runs',
@@ -48,7 +64,8 @@ export function registerOrchestrationRoutes(app: FastifyInstance, db: Db) {
       }
 
       const model: AgentModel = input.model ?? 'glm-5.3-flash'
-      const result = runAgent({ skill: input.skill, prompt: input.prompt, model })
+      const context = buildContentContext(db, input.contentId ?? null)
+      const result = runAgent({ skill: input.skill, prompt: input.prompt, model, context })
       const run = createAgentRun(db, {
         contentId: input.contentId ?? null,
         skill: input.skill,

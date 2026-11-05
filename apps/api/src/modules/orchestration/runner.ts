@@ -1,13 +1,15 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import type { AgentModel, AgentSkill } from '@saas/contracts'
+import type { AgentModel, AgentSkill, AgentSkillCategory } from '@saas/contracts'
 import { AGENT_MODELS } from '@saas/contracts'
 
 export interface AgentRunnerInput {
   skill: string
   prompt: string
   model: AgentModel
+  /** Contexto read-only da edição; entra no prompt mas nunca no histórico. */
+  context?: string
 }
 
 export interface AgentRunnerOutput {
@@ -17,6 +19,13 @@ export interface AgentRunnerOutput {
 
 export const MAX_PROMPT_CHARS = 8000
 export const MAX_FULL_PROMPT_CHARS = 16000
+export const CONTEXT_TRUNCATED_MARKER = '[…contexto truncado]'
+
+const NO_TOOLS_RULE =
+  'Não use ferramentas (read/write/bash/web). Responda apenas com o conteúdo solicitado, ' +
+  'em texto puro e no idioma do pedido.'
+
+const CONTEXT_HEADING = 'Contexto da edição:\n'
 
 const SAFE_ENV_KEYS = [
   'PATH', 'Path', 'PATHEXT', 'SystemRoot', 'ComSpec',
@@ -69,10 +78,22 @@ export function skillsDir() {
   return path.join(projectRoot(), '.opencode', 'skill')
 }
 
-export function listAgentSkills(): AgentSkill[] {
-  const dir = skillsDir()
+function skillCategory(raw: string): AgentSkillCategory {
+  const value = raw.match(/^category:\s*(.+)$/m)?.[1]?.trim()
+  return value === 'dev' || value === 'content' ? value : 'content'
+}
+
+/**
+ * Lista as skills do projeto. Sem `category`, devolve todas; com `category`,
+ * filtra pelo frontmatter (`content` é o default de quem não declara).
+ * `dir` existe para testar com um diretório temporário.
+ */
+export function listAgentSkills(
+  options: { category?: AgentSkillCategory; dir?: string } = {}
+): AgentSkill[] {
+  const dir = options.dir ?? skillsDir()
   if (!fs.existsSync(dir)) return []
-  return fs
+  const skills = fs
     .readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => {
@@ -81,10 +102,11 @@ export function listAgentSkills(): AgentSkill[] {
       const raw = fs.readFileSync(file, 'utf8')
       const description = raw.match(/^description:\s*(.+)$/m)?.[1]?.trim() ?? ''
       const name = raw.match(/^name:\s*(.+)$/m)?.[1]?.trim() ?? entry.name
-      return { id: entry.name, name, description }
+      return { id: entry.name, name, description, category: skillCategory(raw) }
     })
     .filter((skill): skill is AgentSkill => skill !== null)
     .sort((a, b) => a.name.localeCompare(b.name))
+  return options.category ? skills.filter((skill) => skill.category === options.category) : skills
 }
 
 export function readSkillInstructions(skill: string) {
@@ -95,6 +117,35 @@ export function readSkillInstructions(skill: string) {
   // senao o CLI do OpenCode interpreta como flags.
   const withoutFrontmatter = raw.startsWith('---') ? raw.slice(raw.indexOf('---', 3) + 3) : raw
   return withoutFrontmatter.trim()
+}
+
+/** Corta o contexto no orçamento disponível, sinalizando o corte. Nunca toca no prompt. */
+export function truncateContext(context: string, budget: number): string {
+  if (context.length <= budget) return context
+  if (budget <= CONTEXT_TRUNCATED_MARKER.length) return ''
+  const cut = context.slice(0, budget - CONTEXT_TRUNCATED_MARKER.length - 1).trimEnd()
+  return `${cut}\n${CONTEXT_TRUNCATED_MARKER}`
+}
+
+/**
+ * Monta o prompt completo: instruções da skill + regra de não usar ferramentas +
+ * contexto da edição (truncado em MAX_FULL_PROMPT_CHARS) + pedido do usuário.
+ */
+export function buildFullPrompt(input: {
+  instructions: string
+  prompt: string
+  context?: string | undefined
+}): string {
+  const header = `${input.instructions}\n\n${NO_TOOLS_RULE}\n\n`
+  const request = `Pedido do usuário:\n${input.prompt}`
+  const context = input.context?.trim()
+  if (!context) return `${header}${request}`
+
+  const budget = MAX_FULL_PROMPT_CHARS - header.length - CONTEXT_HEADING.length - 2 - request.length
+  const fitted = truncateContext(context, budget)
+  if (!fitted) return `${header}${request}`
+
+  return `${header}${CONTEXT_HEADING}${fitted}\n\n${request}`
 }
 
 function extractText(stdout: string) {
@@ -124,15 +175,16 @@ export function runAgent(input: AgentRunnerInput): AgentRunnerOutput {
     return { output: '', error: `prompt muito longo (máx ${MAX_PROMPT_CHARS} caracteres)` }
   }
   if (process.env.ORCHESTRATOR === 'mock') {
-    return { output: `[mock:${input.skill}:${input.model}] ${input.prompt}`, error: null }
+    const contextNote = input.context?.trim() ? ` [contexto:${input.context.trim().length}]` : ''
+    return { output: `[mock:${input.skill}:${input.model}]${contextNote} ${input.prompt}`, error: null }
   }
 
   const instructions = readSkillInstructions(input.skill)
-  const fullPrompt =
-    `${instructions}\n\n` +
-    'Não use ferramentas (read/write/bash/web). Responda apenas com o conteúdo solicitado, ' +
-    'em texto puro e no idioma do pedido.\n\n' +
-    `Pedido do usuário:\n${input.prompt}`
+  const fullPrompt = buildFullPrompt({
+    instructions,
+    prompt: input.prompt,
+    context: input.context
+  })
 
   const result = spawnSync(
     resolveOpencodeBin(),

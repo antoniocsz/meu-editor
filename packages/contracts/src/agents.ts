@@ -5,10 +5,13 @@ export const AGENT_MODELS: Record<AgentModel, string> = {
   'mimo-v2.6-flash': 'opencode-go/mimo-v2.6-flash'
 }
 
+export type AgentSkillCategory = 'content' | 'dev'
+
 export interface AgentSkill {
   id: string
   name: string
   description: string
+  category: AgentSkillCategory
 }
 
 export interface AgentRun {
