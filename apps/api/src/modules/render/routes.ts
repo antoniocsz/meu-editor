@@ -11,7 +11,7 @@ import {
   recoverInterruptedJobs
 } from './repository'
 import { RenderQueue } from './queue'
-import { FORMATS } from './renderer'
+import { cleanupOrphanExports, FORMATS } from './renderer'
 
 const bodySchema = {
   type: 'object',
@@ -31,6 +31,8 @@ export function registerRenderRoutes(app: FastifyInstance, db: Db) {
 
   // Jobs de uma execução anterior não têm processo dono: falham explicitamente.
   recoverInterruptedJobs(db)
+  // Exports de conteúdos já removidos não têm mais como ser baixados.
+  cleanupOrphanExports(db)
 
   app.addHook('onClose', async () => {
     await queue.shutdown()

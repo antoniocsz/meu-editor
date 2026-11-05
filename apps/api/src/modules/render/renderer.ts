@@ -210,10 +210,52 @@ function killProcessTree(child: ChildProcess) {
   child.kill('SIGKILL')
 }
 
+export function removeTemporaryFiles(exportDir: string, jobId: string): number {
+  if (!fs.existsSync(exportDir)) return 0
+  let removed = 0
+  for (const file of fs.readdirSync(exportDir)) {
+    if (file.startsWith(`cap-${jobId}-`) || file.startsWith(`ov-${jobId}-`)) {
+      fs.rmSync(path.join(exportDir, file), { force: true })
+      removed++
+    }
+  }
+  return removed
+}
+
+/** Remove exports de conteúdos que não existem mais (cascade do banco não toca no disco). */
+export function cleanupOrphanExports(db: Db): number {
+  const root = path.join(dataRoot(), 'exports')
+  if (!fs.existsSync(root)) return 0
+  let removed = 0
+  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    const content = db.prepare('SELECT 1 AS ok FROM contents WHERE id = ?').get(entry.name)
+    if (!content) {
+      fs.rmSync(path.join(root, entry.name), { recursive: true, force: true })
+      removed++
+    }
+  }
+  return removed
+}
+
 export async function executeRender(
   db: Db,
   job: RenderJob,
   options: RenderOptions = {}
+): Promise<void> {
+  const exportDir = exportDirFor(job.contentId)
+  try {
+    await runRender(db, job, options, exportDir)
+  } finally {
+    removeTemporaryFiles(exportDir, job.id)
+  }
+}
+
+async function runRender(
+  db: Db,
+  job: RenderJob,
+  options: RenderOptions,
+  exportDir: string
 ): Promise<void> {
   const project = getVideoProject(db, job.contentId)
   if (project.clips.length === 0) {
@@ -227,7 +269,6 @@ export async function executeRender(
   }
 
   const [width, height] = FORMATS[job.format]!
-  const exportDir = exportDirFor(job.contentId)
   fs.mkdirSync(exportDir, { recursive: true })
   const outputFile = `${job.id}.mp4`
   const outputPath = path.join(exportDir, outputFile)
