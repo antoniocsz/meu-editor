@@ -7,7 +7,7 @@ import type { RenderFormat, RenderJob, VideoProject } from '@saas/contracts'
 import type { Db } from '../../storage'
 import { assetFilePath, dataRoot } from '../../storage'
 import { getAssetFile } from '../assets/repository'
-import { getVideoProject } from '../video/repository'
+import { getVideoProject, validateVideoProject } from '../video/repository'
 import { updateRenderJob } from './repository'
 
 export const FORMATS: Record<RenderFormat, [number, number]> = {
@@ -218,6 +218,11 @@ export async function executeRender(
   const project = getVideoProject(db, job.contentId)
   if (project.clips.length === 0) {
     safeUpdate(db, job.id, { status: 'error', error: 'timeline sem clipes' })
+    return
+  }
+  const issues = validateVideoProject(db, project)
+  if (issues.length > 0) {
+    safeUpdate(db, job.id, { status: 'error', error: issues.map((issue) => issue.message).join('; ') })
     return
   }
 

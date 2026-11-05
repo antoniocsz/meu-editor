@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import type { VideoProjectInput } from '@saas/contracts'
 import type { Db } from '../../storage'
-import { getVideoProject, saveVideoProject } from './repository'
+import { getVideoProject, saveVideoProject, validateVideoProject } from './repository'
 
 const clipSchema = {
   type: 'object',
@@ -66,6 +66,13 @@ export function registerVideoRoutes(app: FastifyInstance, db: Db) {
   app.put<{ Params: ContentParams; Body: VideoProjectInput }>(
     '/api/contents/:contentId/video',
     { schema: { body: bodySchema } },
-    async (req) => saveVideoProject(db, req.params.contentId, req.body)
+    async (req, reply) => {
+      const issues = validateVideoProject(db, req.body)
+      if (issues.length > 0) {
+        reply.code(400)
+        return { error: 'timeline inválida', details: issues }
+      }
+      return saveVideoProject(db, req.params.contentId, req.body)
+    }
   )
 }

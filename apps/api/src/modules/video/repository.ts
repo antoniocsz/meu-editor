@@ -4,6 +4,84 @@ import type { VideoProject, VideoProjectInput } from '@saas/contracts'
 import type { Db } from '../../storage'
 
 const now = () => new Date().toISOString()
+const EMPTY_UPDATED_AT = '1970-01-01T00:00:00.000Z'
+
+export interface TimelineIssue {
+  field: string
+  message: string
+}
+
+type AssetRow = { kind: string; duration_seconds: number | null }
+
+function assetRow(db: Db, id: string): AssetRow | undefined {
+  return db.prepare('SELECT kind, duration_seconds FROM assets WHERE id = ?').get(id) as
+    | AssetRow
+    | undefined
+}
+
+/** Validação compartilhada entre o PUT e o render (defesa em profundidade). */
+export function validateVideoProject(db: Db, input: VideoProjectInput): TimelineIssue[] {
+  const issues: TimelineIssue[] = []
+
+  const uniqueIds = (items: Array<{ id: string }>, field: string, label: string) => {
+    const seen = new Set<string>()
+    items.forEach((item) => {
+      if (seen.has(item.id)) issues.push({ field, message: `${label} com id duplicado: ${item.id}` })
+      seen.add(item.id)
+    })
+  }
+
+  uniqueIds(input.clips, 'clips', 'clipe')
+  uniqueIds(input.captions, 'captions', 'legenda')
+  uniqueIds(input.overlays, 'overlays', 'overlay')
+
+  input.clips.forEach((clip, index) => {
+    if (!(clip.trimEnd > clip.trimStart)) {
+      issues.push({
+        field: `clips[${index}].trimEnd`,
+        message: `fim (${clip.trimEnd}s) deve ser maior que o início (${clip.trimStart}s)`
+      })
+    }
+    const asset = assetRow(db, clip.assetId)
+    if (!asset) {
+      issues.push({ field: `clips[${index}].assetId`, message: `asset não encontrado: ${clip.assetId}` })
+    } else if (asset.kind !== 'video') {
+      issues.push({
+        field: `clips[${index}].assetId`,
+        message: `"${clip.name}" usa um asset do tipo ${asset.kind}; clipes exigem vídeo`
+      })
+    } else if (asset.duration_seconds !== null && clip.trimEnd > asset.duration_seconds + 0.05) {
+      issues.push({
+        field: `clips[${index}].trimEnd`,
+        message: `fim (${clip.trimEnd}s) excede a duração do vídeo (${asset.duration_seconds}s)`
+      })
+    }
+  })
+
+  const timed = [
+    ...input.captions.map((item, index) => ({ item, field: `captions[${index}]`, label: 'legenda' })),
+    ...input.overlays.map((item, index) => ({ item, field: `overlays[${index}]`, label: 'overlay' }))
+  ]
+  timed.forEach(({ item, field, label }) => {
+    if (!(item.end > item.start)) {
+      issues.push({
+        field: `${field}.end`,
+        message: `fim da ${label} (${item.end}s) deve ser maior que o início (${item.start}s)`
+      })
+    }
+  })
+
+  if (input.audioAssetId) {
+    const audio = assetRow(db, input.audioAssetId)
+    if (!audio) {
+      issues.push({ field: 'audioAssetId', message: `asset de áudio não encontrado: ${input.audioAssetId}` })
+    } else if (audio.kind !== 'audio') {
+      issues.push({ field: 'audioAssetId', message: `a faixa escolhida é ${audio.kind}; selecione um áudio` })
+    }
+  }
+
+  return issues
+}
 
 function assertContent(db: Db, contentId: string) {
   const row = db.prepare('SELECT 1 AS ok FROM contents WHERE id = ?').get(contentId)
@@ -28,11 +106,16 @@ export function getVideoProject(db: Db, contentId: string): VideoProject {
       audioVolume: 1,
       width: 1080,
       height: 1920,
-      updatedAt: now()
+      updatedAt: EMPTY_UPDATED_AT
     }
   }
 
-  const config = JSON.parse(row.config_json) as Partial<VideoProject>
+  let config: Partial<VideoProject> = {}
+  try {
+    config = JSON.parse(row.config_json) as Partial<VideoProject>
+  } catch {
+    config = {}
+  }
   return {
     contentId,
     clips: config.clips ?? [],

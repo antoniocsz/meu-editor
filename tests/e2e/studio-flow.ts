@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import ffmpegPath from 'ffmpeg-static'
 import { buildApp } from '../../apps/api/src/server'
 import { openDb } from '../../apps/api/src/storage'
 
@@ -27,6 +29,34 @@ async function waitForJob(id: string) {
     await new Promise((resolve) => setTimeout(resolve, 25))
   }
   throw new Error(`render ${id} não terminou`)
+}
+
+function makeVideoAsset(): Buffer {
+  const source = path.join(dataDir, 'clip-src.mp4')
+  const result = ffmpegPath
+    ? spawnSync(
+        ffmpegPath,
+        ['-y', '-f', 'lavfi', '-i', 'color=c=black:s=64x48:d=2', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', source],
+        { stdio: 'ignore' }
+      )
+    : null
+  if (!result || result.status !== 0) throw new Error('ffmpeg indisponivel para o e2e')
+
+  const boundary = '----e2e-video'
+  const crlf = String.fromCharCode(13, 10)
+  return Buffer.concat([
+    Buffer.from(
+      `--${boundary}${crlf}Content-Disposition: form-data; name="name"${crlf}${crlf}Clipe E2E${crlf}`
+    ),
+    Buffer.from(
+      `--${boundary}${crlf}Content-Disposition: form-data; name="kind"${crlf}${crlf}video${crlf}`
+    ),
+    Buffer.from(
+      `--${boundary}${crlf}Content-Disposition: form-data; name="file"; filename="clip.mp4"${crlf}Content-Type: video/mp4${crlf}${crlf}`
+    ),
+    fs.readFileSync(source),
+    Buffer.from(`${crlf}--${boundary}--${crlf}`)
+  ])
 }
 
 async function main() {
@@ -59,6 +89,21 @@ async function main() {
   const assetFile = await app.inject({ method: 'GET', url: `/api/assets/${generated.assetId}/file` })
   assert.equal(assetFile.statusCode, 200)
 
+  const boundary = '----e2e-video'
+  const uploaded = await app.inject({
+    method: 'POST',
+    url: '/api/assets',
+    headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+    payload: makeVideoAsset()
+  })
+  if (uploaded.statusCode !== 201) console.error('upload falhou:', uploaded.statusCode, uploaded.body)
+  assert.equal(uploaded.statusCode, 201)
+  const videoAsset = uploaded.json()
+  assert.equal(videoAsset.kind, 'video')
+  assert.equal(videoAsset.width, 64)
+  assert.equal(videoAsset.height, 48)
+  assert.ok(videoAsset.durationSeconds >= 1.5)
+
   const script = await call('POST', `/api/contents/${content.id}/scripts`, {
     hook: 'Hook E2E',
     body: 'Corpo E2E',
@@ -89,7 +134,7 @@ async function main() {
     clips: [
       {
         id: 'clip-1',
-        assetId: generated.assetId,
+        assetId: videoAsset.id,
         name: 'Cena E2E',
         trimStart: 0,
         trimEnd: 2,

@@ -1,15 +1,26 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { FastifyInstance } from 'fastify'
 import { buildApp } from '../../server'
-import { openDb } from '../../storage'
+import { openDb, type Db } from '../../storage'
 
 describe('video api', () => {
   let app: FastifyInstance
+  let db: Db
   let contentId: string
 
   beforeAll(async () => {
-    app = buildApp({ db: openDb(':memory:') })
+    db = openDb(':memory:')
+    app = buildApp({ db })
     await app.ready()
+
+    const at = new Date().toISOString()
+    const insert = db.prepare(
+      `INSERT INTO assets (id, content_id, name, kind, mime, size, width, height, duration_seconds, tags_json, file_name, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    )
+    insert.run('a1', null, 'Vídeo 1', 'video', 'video/mp4', 10, 1080, 1920, 10, '[]', 'a1.mp4', at, at)
+    insert.run('a2', null, 'Vídeo 2', 'video', 'video/mp4', 10, 1080, 1920, 10, '[]', 'a2.mp4', at, at)
+    insert.run('audio1', null, 'Música', 'audio', 'audio/mpeg', 10, null, null, 30, '[]', 'audio1.mp3', at, at)
     const brand = await app.inject({ method: 'POST', url: '/api/brands', payload: { name: 'B' } })
     const product = await app.inject({
       method: 'POST',
@@ -61,6 +72,71 @@ describe('video api', () => {
 
     const get = await app.inject({ method: 'GET', url: `/api/contents/${contentId}/video` })
     expect(get.json().captions[0].text).toBe('Olá')
+  })
+
+  it('rejeita trim inválido com detalhe por campo', async () => {
+    const res = await app.inject({
+      method: 'PUT',
+      url: `/api/contents/${contentId}/video`,
+      payload: {
+        clips: [{ id: 'c1', assetId: 'a1', name: 'Cena', trimStart: 5, trimEnd: 2, volume: 1 }],
+        captions: [],
+        overlays: []
+      }
+    })
+    expect(res.statusCode).toBe(400)
+    expect(res.json().details[0].field).toBe('clips[0].trimEnd')
+  })
+
+  it('rejeita ids duplicados, asset inexistente e áudio inválido', async () => {
+    const res = await app.inject({
+      method: 'PUT',
+      url: `/api/contents/${contentId}/video`,
+      payload: {
+        clips: [
+          { id: 'dup', assetId: 'a1', name: 'A', trimStart: 0, trimEnd: 2, volume: 1 },
+          { id: 'dup', assetId: 'nao-existe', name: 'B', trimStart: 0, trimEnd: 2, volume: 1 }
+        ],
+        captions: [{ id: 'cap', text: 'x', start: 5, end: 2 }],
+        overlays: [],
+        audioAssetId: 'a1'
+      }
+    })
+    expect(res.statusCode).toBe(400)
+    const fields = (res.json().details as Array<{ field: string }>).map((item) => item.field)
+    expect(fields).toContain('clips')
+    expect(fields).toContain('clips[1].assetId')
+    expect(fields).toContain('captions[0].end')
+    expect(fields).toContain('audioAssetId')
+  })
+
+  it('rejeita clipe que excede a duração do vídeo', async () => {
+    const res = await app.inject({
+      method: 'PUT',
+      url: `/api/contents/${contentId}/video`,
+      payload: {
+        clips: [{ id: 'c1', assetId: 'a2', name: 'Longo', trimStart: 0, trimEnd: 99, volume: 1 }],
+        captions: [],
+        overlays: []
+      }
+    })
+    expect(res.statusCode).toBe(400)
+    expect(res.json().details[0].field).toBe('clips[0].trimEnd')
+  })
+
+  it('aceita áudio válido', async () => {
+    const res = await app.inject({
+      method: 'PUT',
+      url: `/api/contents/${contentId}/video`,
+      payload: {
+        clips: [{ id: 'c1', assetId: 'a1', name: 'Cena', trimStart: 0, trimEnd: 2, volume: 1 }],
+        captions: [],
+        overlays: [],
+        audioAssetId: 'audio1'
+      }
+    })
+    expect(res.statusCode).toBe(200)
+    expect(res.json().audioAssetId).toBe('audio1')
   })
 
   it('404 para conteúdo inexistente', async () => {

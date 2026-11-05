@@ -22,6 +22,13 @@ describe('render api (mock)', () => {
     process.env.RENDER_MODE = 'mock'
     db = openDb(':memory:')
     app = buildApp({ db })
+    db.prepare(
+      `INSERT INTO assets (id, content_id, name, kind, mime, size, width, height, duration_seconds, tags_json, file_name, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).run(
+      'a1', null, 'Cena', 'video', 'video/mp4', 10, 1080, 1920, 10, '[]', 'a1.mp4',
+      new Date().toISOString(), new Date().toISOString()
+    )
     await app.ready()
 
     const brand = await app.inject({ method: 'POST', url: '/api/brands', payload: { name: 'B' } })
