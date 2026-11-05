@@ -18,6 +18,36 @@ export interface BuildAppOptions {
   dbPath?: string
 }
 
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
+
+function hostnameOf(value: string): string | null {
+  try {
+    return new URL(value.includes('://') ? value : `http://${value}`).hostname
+  } catch {
+    return null
+  }
+}
+
+/** Host precisa ser loopback: bloqueia DNS rebinding. */
+export function isLocalHost(host: string | undefined): boolean {
+  if (!host) return false
+  const hostname = hostnameOf(host)
+  return hostname !== null && LOCAL_HOSTS.has(hostname)
+}
+
+/** Origin ausente é aceito (requests server-side); presente precisa ser local. */
+export function isAllowedOrigin(origin: string | undefined): boolean {
+  if (origin === undefined) return true
+  const allowlist = (process.env.ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+  if (allowlist.includes(origin)) return true
+  const hostname = hostnameOf(origin)
+  return hostname !== null && LOCAL_HOSTS.has(hostname)
+}
+
 export function buildApp(options: BuildAppOptions = {}) {
   const db = options.db ?? openDb(options.dbPath)
   const app = Fastify({ logger: false })
@@ -30,6 +60,15 @@ export function buildApp(options: BuildAppOptions = {}) {
       return reply.code(400).send({ error: err.message })
     }
     return reply.code(500).send({ error: 'erro interno' })
+  })
+
+  app.addHook('onRequest', async (req, reply) => {
+    if (!isLocalHost(req.headers.host)) {
+      return reply.code(403).send({ error: 'host não permitido' })
+    }
+    if (MUTATING_METHODS.has(req.method) && !isAllowedOrigin(req.headers.origin)) {
+      return reply.code(403).send({ error: 'origem não permitida' })
+    }
   })
 
   app.addHook('onSend', async (_req, reply, payload) => {
