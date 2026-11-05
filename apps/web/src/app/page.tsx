@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import type { Brand, Campaign, Content, ContentStatus, Product } from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
+import { Onboarding } from '@/components/onboarding'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -119,6 +120,15 @@ export default function StudioPage() {
         </div>
       </header>
 
+      <Onboarding
+        counts={{
+          brands: brands.length,
+          products: products.length,
+          campaigns: campaigns.length,
+          contents: contents.length
+        }}
+      />
+
       {error ? (
         <div
           role="alert"
@@ -133,7 +143,7 @@ export default function StudioPage() {
       ) : null}
 
       <section className="grid gap-4 md:grid-cols-2">
-        <Card>
+        <Card id="card-brands" className="scroll-mt-20">
           <CardHeader>
             <CardTitle className="flex items-center justify-between text-base">
               Marcas
@@ -195,7 +205,7 @@ export default function StudioPage() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card id="card-products" className="scroll-mt-20">
           <CardHeader>
             <CardTitle className="flex items-center justify-between text-base">
               Produtos
@@ -272,7 +282,7 @@ export default function StudioPage() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card id="card-campaigns" className="scroll-mt-20">
           <CardHeader>
             <CardTitle className="flex items-center justify-between text-base">
               Campanhas
@@ -351,7 +361,7 @@ export default function StudioPage() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card id="card-contents" className="scroll-mt-20">
           <CardHeader>
             <CardTitle className="flex items-center justify-between text-base">
               Conteúdos
