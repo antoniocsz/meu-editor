@@ -49,3 +49,24 @@ describe('orchestration api (mock)', () => {
     expect(res.statusCode).toBe(400)
   })
 })
+
+describe('runner safety', () => {
+  it('não herda chaves de provider no ambiente do agente', async () => {
+    const { safeEnv } = await import('./runner')
+    process.env.OPENAI_API_KEY = 'sk-test'
+    const env = safeEnv()
+    expect(env.OPENAI_API_KEY).toBeUndefined()
+    delete process.env.OPENAI_API_KEY
+  })
+
+  it('rejeita prompt acima do limite sem chamar a CLI', async () => {
+    const { runAgent } = await import('./runner')
+    const result = runAgent({ skill: 'scriptwriter', prompt: 'x'.repeat(9000), model: 'glm-5.3-flash' })
+    expect(result.error).toMatch(/muito longo/)
+  })
+
+  it('resolve um executável do OpenCode', async () => {
+    const { resolveOpencodeBin } = await import('./runner')
+    expect(typeof resolveOpencodeBin()).toBe('string')
+  })
+})

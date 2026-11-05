@@ -15,6 +15,44 @@ export interface AgentRunnerOutput {
   error: string | null
 }
 
+export const MAX_PROMPT_CHARS = 8000
+export const MAX_FULL_PROMPT_CHARS = 16000
+
+const SAFE_ENV_KEYS = [
+  'PATH', 'Path', 'PATHEXT', 'SystemRoot', 'ComSpec',
+  'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA',
+  'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME',
+  'TEMP', 'TMP', 'LANG', 'LC_ALL', 'SHELL', 'PWD'
+]
+
+/** Ambiente mínimo para o agente: nunca herda chaves de provider/segredos. */
+export function safeEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {}
+  for (const key of SAFE_ENV_KEYS) {
+    const value = process.env[key]
+    if (value !== undefined) env[key] = value
+  }
+  return env
+}
+
+/** Executável real do OpenCode (evita depender do shim .cmd no Windows). */
+export function resolveOpencodeBin(): string {
+  if (process.env.OPENCODE_BIN) return process.env.OPENCODE_BIN
+  if (process.platform === 'win32' && process.env.APPDATA) {
+    const exe = path.join(
+      process.env.APPDATA,
+      'npm',
+      'node_modules',
+      '@opencode',
+      'cli',
+      'bin',
+      'opencode.exe'
+    )
+    if (fs.existsSync(exe)) return exe
+  }
+  return 'opencode'
+}
+
 export function projectRoot() {
   let dir = process.cwd()
   for (;;) {
@@ -77,6 +115,10 @@ function extractText(stdout: string) {
 }
 
 export function runAgent(input: AgentRunnerInput): AgentRunnerOutput {
+  if (!input.prompt.trim()) return { output: '', error: 'prompt vazio' }
+  if (input.prompt.length > MAX_PROMPT_CHARS) {
+    return { output: '', error: `prompt muito longo (máx ${MAX_PROMPT_CHARS} caracteres)` }
+  }
   if (process.env.ORCHESTRATOR === 'mock') {
     return { output: `[mock:${input.skill}:${input.model}] ${input.prompt}`, error: null }
   }
