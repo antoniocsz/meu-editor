@@ -1,6 +1,7 @@
 ---
 name: mem-search
 description: Busca na memória local do harness (sessões, tasks, notas e docs) e retoma o estado da sessão.
+category: dev
 ---
 
 # Memória local

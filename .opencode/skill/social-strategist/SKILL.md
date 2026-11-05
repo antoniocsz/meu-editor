@@ -1,6 +1,7 @@
 ---
 name: social-strategist
 description: Planeja campanhas e variações de conteúdo por plataforma, com ganchos e calendário.
+category: content
 ---
 
 # Estrategista social

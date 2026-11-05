@@ -1,6 +1,7 @@
 ---
 name: scriptwriter
 description: Escreve roteiros curtos para vídeos de redes sociais (hook, corpo, CTA) com foco em retenção.
+category: content
 ---
 
 # Roteirista

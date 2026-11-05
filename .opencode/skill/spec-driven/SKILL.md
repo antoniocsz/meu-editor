@@ -1,6 +1,7 @@
 ---
 name: spec-driven
 description: Cria e mantém a spec de uma feature (critérios AC-N) antes de gerar tasks.
+category: dev
 ---
 
 # Spec-driven

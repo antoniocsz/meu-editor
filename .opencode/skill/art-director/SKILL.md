@@ -1,6 +1,7 @@
 ---
 name: art-director
 description: Cria briefings visuais e prompts de imagem para thumbnails e assets, alinhados à marca.
+category: content
 ---
 
 # Diretor de arte
