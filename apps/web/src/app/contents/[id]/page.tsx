@@ -16,6 +16,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 
 const SCRIPT_STATUS: ScriptStatus[] = ['draft', 'review', 'approved']
 
+function confirmDelete(name: string, cascades: string[] = []): boolean {
+  const impact = cascades.length ? `\n\nTambém serão apagados:\n- ${cascades.join('\n- ')}` : ''
+  return window.confirm(`Remover "${name}"?${impact}\n\nEssa ação não pode ser desfeita.`)
+}
+
 function ScriptCard({
   script,
   onChanged
@@ -80,8 +85,13 @@ function ScriptCard({
             variant="ghost"
             size="sm"
             onClick={async () => {
-              await api.delete(`/api/scripts/${script.id}`)
-              await onChanged()
+              if (!confirmDelete(`roteiro v${script.version}`, ['todas as cenas deste roteiro'])) return
+              try {
+                await api.delete(`/api/scripts/${script.id}`)
+                await onChanged()
+              } catch (err) {
+                setError(errorMessage(err))
+              }
             }}
           >
             remover
@@ -335,6 +345,7 @@ export default function ContentPage() {
                     variant="ghost"
                     size="sm"
                     onClick={async () => {
+                      if (!confirmDelete(`cena ${index + 1}`)) return
                       await api.delete(`/api/scenes/${scene.id}`)
                       await load()
                     }}

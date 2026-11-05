@@ -20,6 +20,11 @@ import {
 const FORMATS = ['video', 'image', 'thumbnail', 'carousel', 'post'] as const
 const STATUSES: ContentStatus[] = ['draft', 'in_progress', 'ready', 'exported']
 
+function confirmDelete(name: string, cascades: string[] = []): boolean {
+  const impact = cascades.length ? `\n\nTambém serão apagados:\n- ${cascades.join('\n- ')}` : ''
+  return window.confirm(`Remover "${name}"?${impact}\n\nEssa ação não pode ser desfeita.`)
+}
+
 export default function StudioPage() {
   const [brands, setBrands] = useState<Brand[]>([])
   const [products, setProducts] = useState<Product[]>([])
@@ -123,7 +128,28 @@ export default function StudioPage() {
               {brands.map((brand) => (
                 <li key={brand.id} className="flex items-center justify-between border-t pt-2">
                   <span>{brand.name}</span>
-                  <Button variant="ghost" size="sm" onClick={() => run(() => api.delete(`/api/brands/${brand.id}`))}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      const brandProducts = products.filter((p) => p.brandId === brand.id)
+                      const brandCampaigns = campaigns.filter((c) =>
+                        brandProducts.some((p) => p.id === c.productId)
+                      )
+                      const brandContents = contents.filter((c) =>
+                        brandCampaigns.some((campaign) => campaign.id === c.campaignId)
+                      )
+                      if (
+                        !confirmDelete(brand.name, [
+                          `${brandProducts.length} produto(s)`,
+                          `${brandCampaigns.length} campanha(s)`,
+                          `${brandContents.length} conteúdo(s)`
+                        ])
+                      )
+                        return
+                      run(() => api.delete(`/api/brands/${brand.id}`))
+                    }}
+                  >
                     remover
                   </Button>
                 </li>
@@ -170,7 +196,24 @@ export default function StudioPage() {
               {products.map((product) => (
                 <li key={product.id} className="flex items-center justify-between border-t pt-2">
                   <span>{product.name}</span>
-                  <Button variant="ghost" size="sm" onClick={() => run(() => api.delete(`/api/products/${product.id}`))}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      const productCampaigns = campaigns.filter((c) => c.productId === product.id)
+                      const productContents = contents.filter((c) =>
+                        productCampaigns.some((campaign) => campaign.id === c.campaignId)
+                      )
+                      if (
+                        !confirmDelete(product.name, [
+                          `${productCampaigns.length} campanha(s)`,
+                          `${productContents.length} conteúdo(s)`
+                        ])
+                      )
+                        return
+                      run(() => api.delete(`/api/products/${product.id}`))
+                    }}
+                  >
                     remover
                   </Button>
                 </li>
@@ -228,7 +271,15 @@ export default function StudioPage() {
               {campaigns.map((campaign) => (
                 <li key={campaign.id} className="flex items-center justify-between border-t pt-2">
                   <span>{campaign.name}</span>
-                  <Button variant="ghost" size="sm" onClick={() => run(() => api.delete(`/api/campaigns/${campaign.id}`))}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      const campaignContents = contents.filter((c) => c.campaignId === campaign.id)
+                      if (!confirmDelete(campaign.name, [`${campaignContents.length} conteúdo(s)`])) return
+                      run(() => api.delete(`/api/campaigns/${campaign.id}`))
+                    }}
+                  >
                     remover
                   </Button>
                 </li>
@@ -311,7 +362,22 @@ export default function StudioPage() {
                         ))}
                       </SelectContent>
                     </Select>
-                    <Button variant="ghost" size="sm" onClick={() => run(() => api.delete(`/api/contents/${content.id}`))}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        if (
+                          !confirmDelete(content.title, [
+                            'roteiros e cenas',
+                            'thumbnails',
+                            'timeline e render jobs',
+                            'exports em disco'
+                          ])
+                        )
+                          return
+                        run(() => api.delete(`/api/contents/${content.id}`))
+                      }}
+                    >
                       remover
                     </Button>
                   </div>
