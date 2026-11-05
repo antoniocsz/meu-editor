@@ -13,13 +13,13 @@ import type {
   VideoProject
 } from '@saas/contracts'
 import { AlertTriangle, ArrowDown, ArrowUp, Loader2, Save, Trash2 } from 'lucide-react'
+import { FieldHint, FieldLabel } from '@/components/field-hint'
 import { api, errorMessage } from '@/lib/api'
 import { PreviewPlayer } from '@/components/timeline/preview-player'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 const EMPTY: VideoProject = {
@@ -256,7 +256,7 @@ export default function VideoPage() {
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-end gap-2">
             <div className="w-64 space-y-1">
-              <Label htmlFor="clip-asset">Vídeo da biblioteca</Label>
+              <FieldLabel htmlFor="clip-asset" hint="Só assets do tipo vídeo entram na timeline. Envie outros em Assets.">Vídeo da biblioteca</FieldLabel>
               <Select
                 value={assetId}
                 onValueChange={(value) => setAssetId(value ?? '')}
@@ -294,7 +294,7 @@ export default function VideoPage() {
                 {index + 1}. {clip.name}
               </div>
               <div className="space-y-1">
-                <Label htmlFor={`clip-${clip.id}-start`}>Início (s)</Label>
+                <FieldLabel htmlFor={`clip-${clip.id}-start`} hint="Segundo inicial do trecho usado deste clipe.">Início (s)</FieldLabel>
                 <NumberInput
                   id={`clip-${clip.id}-start`}
                   value={clip.trimStart}
@@ -303,7 +303,7 @@ export default function VideoPage() {
                 />
               </div>
               <div className="space-y-1">
-                <Label htmlFor={`clip-${clip.id}-end`}>Fim (s)</Label>
+                <FieldLabel htmlFor={`clip-${clip.id}-end`} hint="Segundo final; precisa ser maior que o início e caber no vídeo.">Fim (s)</FieldLabel>
                 <NumberInput
                   id={`clip-${clip.id}-end`}
                   value={clip.trimEnd}
@@ -312,7 +312,7 @@ export default function VideoPage() {
                 />
               </div>
               <div className="space-y-1">
-                <Label htmlFor={`clip-${clip.id}-volume`}>Volume</Label>
+                <FieldLabel htmlFor={`clip-${clip.id}-volume`} hint="0 = mudo, 1 = volume original, 2 = dobro.">Volume</FieldLabel>
                 <NumberInput
                   id={`clip-${clip.id}-volume`}
                   value={clip.volume}
@@ -358,7 +358,10 @@ export default function VideoPage() {
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Legendas</CardTitle>
+            <CardTitle className="flex items-center gap-1.5">
+              Legendas
+              <FieldHint text="Texto e tempos (início/fim) em segundos da timeline. Todos aparecem no preview e no render." />
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             <CaptionForm
@@ -371,7 +374,10 @@ export default function VideoPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Overlays</CardTitle>
+            <CardTitle className="flex items-center gap-1.5">
+              Overlays
+              <FieldHint text="Texto de destaque posicionado no topo, centro ou base, entre os tempos informados." />
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             <OverlayForm
@@ -390,7 +396,7 @@ export default function VideoPage() {
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-end gap-3">
             <div className="w-40 space-y-1">
-              <Label htmlFor="render-format">Formato</Label>
+              <FieldLabel htmlFor="render-format" hint="9:16 vertical, 16:9 horizontal, 1:1 quadrado.">Formato</FieldLabel>
               <Select
                 value={format}
                 onValueChange={(value) => value && setFormat(value as RenderFormat)}
@@ -486,7 +492,7 @@ export default function VideoPage() {
         </CardHeader>
         <CardContent className="flex flex-wrap items-end gap-3">
           <div className="w-64 space-y-1">
-            <Label htmlFor="audio-asset">Faixa de áudio</Label>
+            <FieldLabel htmlFor="audio-asset" hint="Trilha separada dos clipes; o áudio dos clipes continua tocando.">Faixa de áudio</FieldLabel>
             <Select
               value={project.audioAssetId ?? 'none'}
               onValueChange={(value) => set({ audioAssetId: value === 'none' ? null : value })}
@@ -509,7 +515,7 @@ export default function VideoPage() {
             </Select>
           </div>
           <div className="w-32 space-y-1">
-            <Label htmlFor="audio-volume">Volume</Label>
+            <FieldLabel htmlFor="audio-volume" hint="0–2; aplica-se só à trilha externa.">Volume</FieldLabel>
             <NumberInput
               id="audio-volume"
               value={project.audioVolume}

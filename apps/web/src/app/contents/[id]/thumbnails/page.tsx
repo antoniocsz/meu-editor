@@ -4,13 +4,13 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Asset, Thumbnail, ThumbnailConfig } from '@saas/contracts'
+import { FieldLabel } from '@/components/field-hint'
 import { api, errorMessage } from '@/lib/api'
 import { ThumbnailCanvas } from '@/components/canvas/thumbnail-canvas'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
@@ -146,11 +146,11 @@ export default function ThumbnailsPage() {
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="space-y-1">
-              <Label htmlFor="thumb-name">Nome da variação</Label>
+              <FieldLabel htmlFor="thumb-name" hint="Como essa variação aparece na lista de thumbnails salvas.">Nome da variação</FieldLabel>
               <Input id="thumb-name" value={name} onChange={(event) => setName(event.target.value)} />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="thumb-bg-asset">Imagem de fundo</Label>
+              <FieldLabel htmlFor="thumb-bg-asset" hint="Imagem que preenche o fundo; sem ela, usa a cor sólida.">Imagem de fundo</FieldLabel>
               <Select
                 value={config.backgroundAssetId ?? 'none'}
                 onValueChange={(value) =>
@@ -175,7 +175,7 @@ export default function ThumbnailsPage() {
               </Select>
             </div>
             <div className="space-y-1">
-              <Label htmlFor="thumb-bg">Cor de fundo</Label>
+              <FieldLabel htmlFor="thumb-bg" hint="Usada quando não há imagem de fundo.">Cor de fundo</FieldLabel>
               <Input
                 id="thumb-bg"
                 type="color"
@@ -184,7 +184,7 @@ export default function ThumbnailsPage() {
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="thumb-title">Título</Label>
+              <FieldLabel htmlFor="thumb-title" hint="Texto principal, quebrado em até 3 linhas.">Título</FieldLabel>
               <Textarea
                 id="thumb-title"
                 rows={2}
@@ -193,7 +193,7 @@ export default function ThumbnailsPage() {
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="thumb-subtitle">Subtítulo</Label>
+              <FieldLabel htmlFor="thumb-subtitle" hint="Texto de apoio, em até 2 linhas.">Subtítulo</FieldLabel>
               <Textarea
                 id="thumb-subtitle"
                 rows={2}
@@ -203,7 +203,7 @@ export default function ThumbnailsPage() {
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <Label htmlFor="thumb-title-size">Título (px)</Label>
+                <FieldLabel htmlFor="thumb-title-size" hint="Tamanho da fonte do título em pixels.">Título (px)</FieldLabel>
                 <Input
                   id="thumb-title-size"
                   type="number"
@@ -214,7 +214,7 @@ export default function ThumbnailsPage() {
                 />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="thumb-sub-size">Subtítulo (px)</Label>
+                <FieldLabel htmlFor="thumb-sub-size" hint="Tamanho da fonte do subtítulo em pixels.">Subtítulo (px)</FieldLabel>
                 <Input
                   id="thumb-sub-size"
                   type="number"
@@ -226,7 +226,7 @@ export default function ThumbnailsPage() {
               </div>
             </div>
             <div className="space-y-1">
-              <Label htmlFor="thumb-overlay">Overlay (0–0.9)</Label>
+              <FieldLabel htmlFor="thumb-overlay" hint="Escurece a imagem para o texto ficar legível. 0 = sem escurecer.">Overlay (0–0.9)</FieldLabel>
               <Input
                 id="thumb-overlay"
                 type="number"

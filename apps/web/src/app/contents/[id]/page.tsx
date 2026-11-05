@@ -7,11 +7,11 @@ import { ArrowDown, ArrowUp } from 'lucide-react'
 import type { Content, Script, ScriptStatus, Scene } from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
 import { AgentPanel } from './agent-panel'
+import { FieldLabel } from '@/components/field-hint'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
@@ -110,15 +110,15 @@ function ScriptCard({
         {editing ? (
           <form className="space-y-3" onSubmit={save}>
             <div className="space-y-1">
-              <Label htmlFor={`hook-${script.id}`}>Hook</Label>
+              <FieldLabel htmlFor={`hook-${script.id}`} hint="Primeiros segundos: a frase que prende a atenção.">Hook</FieldLabel>
               <Textarea id={`hook-${script.id}`} name="hook" defaultValue={script.hook} rows={2} />
             </div>
             <div className="space-y-1">
-              <Label htmlFor={`body-${script.id}`}>Corpo</Label>
+              <FieldLabel htmlFor={`body-${script.id}`} hint="Desenvolvimento do roteiro, em linguagem natural.">Corpo</FieldLabel>
               <Textarea id={`body-${script.id}`} name="body" defaultValue={script.body} rows={6} />
             </div>
             <div className="space-y-1">
-              <Label htmlFor={`cta-${script.id}`}>CTA</Label>
+              <FieldLabel htmlFor={`cta-${script.id}`} hint="Chamada para ação no final (ex.: saiba mais, compre agora).">CTA</FieldLabel>
               <Textarea id={`cta-${script.id}`} name="cta" defaultValue={script.cta} rows={2} />
             </div>
             <Button type="submit">Salvar</Button>
@@ -275,15 +275,15 @@ export default function ContentPage() {
         <CardContent className="space-y-4">
           <form className="space-y-3" onSubmit={createScript}>
             <div className="space-y-1">
-              <Label htmlFor="new-hook">Hook</Label>
+              <FieldLabel htmlFor="new-hook" hint="Primeiros segundos: a frase que prende a atenção.">Hook</FieldLabel>
               <Textarea id="new-hook" name="hook" rows={2} placeholder="Primeiros segundos" />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="new-body">Corpo</Label>
+              <FieldLabel htmlFor="new-body" hint="Desenvolvimento do roteiro, em linguagem natural.">Corpo</FieldLabel>
               <Textarea id="new-body" name="body" rows={5} placeholder="Desenvolvimento" />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="new-cta">CTA</Label>
+              <FieldLabel htmlFor="new-cta" hint="Chamada para ação no final (ex.: saiba mais, compre agora).">CTA</FieldLabel>
               <Textarea id="new-cta" name="cta" rows={2} placeholder="Chamada para ação" />
             </div>
             <Button type="submit">Nova versão</Button>
@@ -306,19 +306,19 @@ export default function ContentPage() {
         <CardContent className="space-y-4">
           <form className="grid gap-3 md:grid-cols-2" onSubmit={createScene}>
             <div className="space-y-1 md:col-span-2">
-              <Label htmlFor="scene-title">Título da cena</Label>
+              <FieldLabel htmlFor="scene-title" hint="Resumo curto do que acontece na cena.">Título da cena</FieldLabel>
               <Input id="scene-title" name="title" required placeholder="Cena 1" />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="scene-visual">Visual</Label>
+              <FieldLabel htmlFor="scene-visual" hint="Plano, enquadramento ou referência visual.">Visual</FieldLabel>
               <Input id="scene-visual" name="visual" placeholder="Plano, referência" />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="scene-duration">Duração (s)</Label>
+              <FieldLabel htmlFor="scene-duration" hint="Duração estimada da cena, em segundos.">Duração (s)</FieldLabel>
               <Input id="scene-duration" name="durationSeconds" type="number" min={0} defaultValue={5} />
             </div>
             <div className="space-y-1 md:col-span-2">
-              <Label htmlFor="scene-dialogue">Fala / texto</Label>
+              <FieldLabel htmlFor="scene-dialogue" hint="Fala, narração ou texto que aparece na tela.">Fala / texto</FieldLabel>
               <Textarea id="scene-dialogue" name="dialogue" rows={2} />
             </div>
             <Button className="md:col-span-2" type="submit">

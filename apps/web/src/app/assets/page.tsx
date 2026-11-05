@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import type { Asset, ImageGenerateResult, ImageProviderInfo } from '@saas/contracts'
+import { FieldLabel } from '@/components/field-hint'
 import { api, errorMessage } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -9,7 +10,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Label } from '@/components/ui/label'
 
 const KIND_LABEL: Record<string, string> = {
   image: 'imagem',
@@ -145,7 +145,7 @@ export default function AssetsPage() {
         <CardContent>
           <form className="flex flex-wrap items-end gap-3" onSubmit={generate}>
             <div className="w-56 space-y-1">
-              <Label htmlFor="image-provider">Provider</Label>
+              <FieldLabel htmlFor="image-provider" hint="manual gera um SVG local; outros providers exigem configuração de chave.">Provider</FieldLabel>
               <Select
                 value={provider}
                 onValueChange={(value) => value && setProvider(value)}
@@ -167,7 +167,7 @@ export default function AssetsPage() {
               </Select>
             </div>
             <div className="flex-1 space-y-1">
-              <Label htmlFor="gen-prompt">Prompt / conceito</Label>
+              <FieldLabel htmlFor="gen-prompt" hint="Descreva a imagem: assunto, estilo e enquadramento.">Prompt / conceito</FieldLabel>
               <Textarea id="gen-prompt" rows={2} value={prompt} onChange={(event) => setPrompt(event.target.value)} />
             </div>
             <Button type="submit" disabled={generating || !prompt}>
@@ -184,7 +184,7 @@ export default function AssetsPage() {
         <CardContent>
           <form className="flex flex-wrap items-end gap-3" onSubmit={upload}>
             <div className="flex-1 space-y-1">
-              <Label htmlFor="asset-file">Arquivo</Label>
+              <FieldLabel htmlFor="asset-file" hint="Imagem, vídeo, áudio ou PDF até 50 MB. O tipo real é validado no upload.">Arquivo</FieldLabel>
               <Input
                 id="asset-file"
                 name="file"
@@ -197,7 +197,7 @@ export default function AssetsPage() {
               </p>
             </div>
             <div className="w-56 space-y-1">
-              <Label htmlFor="asset-tags">Tags</Label>
+              <FieldLabel htmlFor="asset-tags" hint="Separe por vírgula para filtrar a biblioteca depois.">Tags</FieldLabel>
               <Input id="asset-tags" name="tags" placeholder="capa, thumbnail" />
             </div>
             <Button type="submit" disabled={uploading}>

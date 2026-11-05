@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import type { AgentModel, AgentRun, AgentSkill } from '@saas/contracts'
+import { FieldLabel } from '@/components/field-hint'
 import { api, errorMessage } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -73,7 +74,7 @@ export function AgentPanel({ contentId }: { contentId: string }) {
       <CardContent className="space-y-4">
         <div className="grid gap-3 md:grid-cols-2">
           <div className="space-y-1">
-            <Label htmlFor="agent-skill">Skill</Label>
+            <FieldLabel htmlFor="agent-skill" hint="Define o tipo de conteúdo que o agente gera (roteiro, conceito, prompt).">Skill</FieldLabel>
             <Select
               value={skill}
               onValueChange={(value) => value && setSkill(value)}
@@ -92,7 +93,7 @@ export function AgentPanel({ contentId }: { contentId: string }) {
             </Select>
           </div>
           <div className="space-y-1">
-            <Label htmlFor="agent-model">Modelo</Label>
+            <FieldLabel htmlFor="agent-model" hint="Modelo usado na geração; afeta custo, velocidade e qualidade.">Modelo</FieldLabel>
             <Select
               value={model}
               onValueChange={(value) => value && setModel(value as AgentModel)}
@@ -113,7 +114,7 @@ export function AgentPanel({ contentId }: { contentId: string }) {
         </div>
 
         <div className="space-y-1">
-          <Label htmlFor="agent-prompt">Pedido</Label>
+          <FieldLabel htmlFor="agent-prompt" hint="Descreva o que você quer; o agente responde em texto, sem executar ferramentas.">Pedido</FieldLabel>
           <Textarea
             id="agent-prompt"
             rows={3}

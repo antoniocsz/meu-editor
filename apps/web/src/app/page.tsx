@@ -5,12 +5,12 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import type { Brand, Campaign, Content, ContentStatus, Product } from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
+import { FieldLabel } from '@/components/field-hint'
 import { Onboarding } from '@/components/onboarding'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -156,11 +156,11 @@ export default function StudioPage() {
               onSubmit={submit((d) => api.post('/api/brands', { name: d.get('name'), tone: d.get('tone') || null }))}
             >
               <div className="flex-1 space-y-1">
-                <Label htmlFor="brand-name">Nome</Label>
+                <FieldLabel htmlFor="brand-name" hint="Como a marca aparece nas peças. Pode ser o nome público.">Nome</FieldLabel>
                 <Input id="brand-name" name="name" placeholder="Nome da marca" required />
               </div>
               <div className="flex-1 space-y-1">
-                <Label htmlFor="brand-tone">Tom</Label>
+                <FieldLabel htmlFor="brand-tone" hint="Personalidade da comunicação (ex.: direto, divertido, premium). Opcional.">Tom</FieldLabel>
                 <Input id="brand-tone" name="tone" placeholder="Opcional" />
               </div>
               <Button type="submit">Criar</Button>
@@ -220,7 +220,7 @@ export default function StudioPage() {
               )}
             >
               <div className="w-40 space-y-1">
-                <Label>Marca</Label>
+                <FieldLabel hint="O produto pertence a uma marca. Crie a marca primeiro.">Marca</FieldLabel>
                 <Select
                   value={brandId}
                   onValueChange={(value) => setBrandId(value ?? '')}
@@ -239,7 +239,7 @@ export default function StudioPage() {
                 </Select>
               </div>
               <div className="flex-1 space-y-1">
-                <Label htmlFor="product-name">Nome</Label>
+                <FieldLabel htmlFor="product-name" hint="Nome interno do produto ou serviço.">Nome</FieldLabel>
                 <Input id="product-name" name="name" placeholder="Nome do produto" required />
               </div>
               <Button type="submit" disabled={!brandId}>
@@ -304,7 +304,7 @@ export default function StudioPage() {
               )}
             >
               <div className="w-40 space-y-1">
-                <Label>Produto</Label>
+                <FieldLabel hint="A campanha herda o produto. Crie o produto primeiro.">Produto</FieldLabel>
                 <Select
                   value={productId}
                   onValueChange={(value) => setProductId(value ?? '')}
@@ -323,11 +323,11 @@ export default function StudioPage() {
                 </Select>
               </div>
               <div className="flex-1 space-y-1">
-                <Label htmlFor="campaign-name">Nome</Label>
+                <FieldLabel htmlFor="campaign-name" hint="Nome curto para identificar a campanha.">Nome</FieldLabel>
                 <Input id="campaign-name" name="name" placeholder="Nome da campanha" required />
               </div>
               <div className="flex-1 space-y-1">
-                <Label htmlFor="campaign-channels">Canais</Label>
+                <FieldLabel htmlFor="campaign-channels" hint="Canais separados por vírgula, ex.: tiktok, youtube.">Canais</FieldLabel>
                 <Input id="campaign-channels" name="channels" placeholder="tiktok, youtube" />
               </div>
               <Button type="submit" disabled={!productId}>
@@ -376,7 +376,7 @@ export default function StudioPage() {
               )}
             >
               <div className="w-40 space-y-1">
-                <Label>Campanha</Label>
+                <FieldLabel hint="Todo conteúdo pertence a uma campanha. Crie a campanha primeiro.">Campanha</FieldLabel>
                 <Select
                   value={campaignId}
                   onValueChange={(value) => setCampaignId(value ?? '')}
@@ -395,11 +395,11 @@ export default function StudioPage() {
                 </Select>
               </div>
               <div className="flex-1 space-y-1">
-                <Label htmlFor="content-title">Título</Label>
+                <FieldLabel htmlFor="content-title" hint="Aparece na listagem e no arquivo exportado.">Título</FieldLabel>
                 <Input id="content-title" name="title" placeholder="Título do conteúdo" required />
               </div>
               <div className="w-36 space-y-1">
-                <Label>Formato</Label>
+                <FieldLabel hint="Define proporção e uso: vídeo, imagem, thumbnail, carrossel ou post.">Formato</FieldLabel>
                 <Select
                   value={format}
                   onValueChange={(value) => setFormat(value ?? 'video')}
