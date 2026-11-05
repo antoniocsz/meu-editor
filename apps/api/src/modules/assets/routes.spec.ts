@@ -57,6 +57,9 @@ describe('assets api', () => {
     assetId = body.id
     expect(body.kind).toBe('image')
     expect(body.size).toBe(PNG_1X1.length)
+    expect(body.width).toBe(1)
+    expect(body.height).toBe(1)
+    expect(body.durationSeconds).toBeNull()
     fileName = fs.readdirSync(assetsRoot())[0]!
   })
 

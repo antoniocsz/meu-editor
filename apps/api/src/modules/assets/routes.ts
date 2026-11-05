@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify'
 import { fileTypeFromBuffer } from 'file-type'
 import type { AssetKind, AssetPatch } from '@saas/contracts'
 import type { Db } from '../../storage'
-import { createAssetStream, removeAssetFile, saveAssetBuffer } from '../../storage'
+import { assetFilePath, createAssetStream, removeAssetFile, saveAssetBuffer } from '../../storage'
+import { readAssetMetadata } from './metadata'
 import {
   createAsset,
   deleteAsset,
@@ -113,6 +114,7 @@ export function registerAssetsRoutes(app: FastifyInstance, db: Db) {
 
     const saved = saveAssetBuffer(buffer, data.filename)
     try {
+      const metadata = await readAssetMetadata(assetFilePath(saved.fileName), buffer, detected.mime)
       const asset = createAsset(db, {
         contentId: field(fields, 'contentId') ?? null,
         name: field(fields, 'name') ?? data.filename,
@@ -122,6 +124,9 @@ export function registerAssetsRoutes(app: FastifyInstance, db: Db) {
             : inferKind(detected.mime),
         mime: detected.mime,
         size: saved.size,
+        width: metadata.width,
+        height: metadata.height,
+        durationSeconds: metadata.durationSeconds,
         tags,
         fileName: saved.fileName
       })

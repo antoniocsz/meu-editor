@@ -91,6 +91,9 @@ export function createAsset(
     kind: AssetKind
     mime: string
     size: number
+    width?: number | null
+    height?: number | null
+    durationSeconds?: number | null
     tags?: string[]
     fileName: string
   }
@@ -99,8 +102,8 @@ export function createAsset(
   const id = randomUUID()
   const at = now()
   db.prepare(
-    `INSERT INTO assets (id, content_id, name, kind, mime, size, tags_json, file_name, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?)`
+    `INSERT INTO assets (id, content_id, name, kind, mime, size, width, height, duration_seconds, tags_json, file_name, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
   ).run(
     id,
     input.contentId ?? null,
@@ -108,6 +111,9 @@ export function createAsset(
     input.kind,
     input.mime,
     input.size,
+    input.width ?? null,
+    input.height ?? null,
+    input.durationSeconds ?? null,
     JSON.stringify(input.tags ?? []),
     input.fileName,
     at,
