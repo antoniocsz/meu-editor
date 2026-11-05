@@ -176,12 +176,75 @@ const INITIAL_SCHEMA = `
     CREATE INDEX IF NOT EXISTS idx_render_jobs_content ON render_jobs(content_id);
 `
 
+/**
+ * SQLite não altera constraints in-place: as três tabelas são reconstruídas
+ * (CREATE → INSERT ... SELECT → DROP → RENAME) para aceitar referências nulas
+ * e trocar `CASCADE` por `SET NULL`. O conteúdo sobrevive à remoção do contexto.
+ */
+const OPTIONAL_HIERARCHY = `
+    CREATE TABLE products_v2 (
+      id TEXT PRIMARY KEY,
+      brand_id TEXT REFERENCES brands(id) ON DELETE SET NULL,
+      name TEXT NOT NULL,
+      description TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    INSERT INTO products_v2 (id, brand_id, name, description, created_at, updated_at)
+      SELECT id, brand_id, name, description, created_at, updated_at FROM products;
+    DROP TABLE products;
+    ALTER TABLE products_v2 RENAME TO products;
+    CREATE INDEX IF NOT EXISTS idx_products_brand ON products(brand_id);
+
+    CREATE TABLE campaigns_v2 (
+      id TEXT PRIMARY KEY,
+      product_id TEXT REFERENCES products(id) ON DELETE SET NULL,
+      name TEXT NOT NULL,
+      objective TEXT,
+      audience TEXT,
+      start_date TEXT,
+      end_date TEXT,
+      channels_json TEXT NOT NULL DEFAULT '[]',
+      status TEXT NOT NULL DEFAULT 'planned',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    INSERT INTO campaigns_v2
+      (id, product_id, name, objective, audience, start_date, end_date, channels_json, status,
+        created_at, updated_at)
+      SELECT id, product_id, name, objective, audience, start_date, end_date, channels_json,
+        status, created_at, updated_at FROM campaigns;
+    DROP TABLE campaigns;
+    ALTER TABLE campaigns_v2 RENAME TO campaigns;
+    CREATE INDEX IF NOT EXISTS idx_campaigns_product ON campaigns(product_id);
+
+    CREATE TABLE contents_v2 (
+      id TEXT PRIMARY KEY,
+      campaign_id TEXT REFERENCES campaigns(id) ON DELETE SET NULL,
+      title TEXT NOT NULL,
+      format TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'draft',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    INSERT INTO contents_v2 (id, campaign_id, title, format, status, created_at, updated_at)
+      SELECT id, campaign_id, title, format, status, created_at, updated_at FROM contents;
+    DROP TABLE contents;
+    ALTER TABLE contents_v2 RENAME TO contents;
+    CREATE INDEX IF NOT EXISTS idx_contents_campaign ON contents(campaign_id);
+`
+
 /** Versões aplicadas em ordem; `IF NOT EXISTS` torna v1 segura em bancos antigos. */
 export const MIGRATIONS: Migration[] = [
   {
     version: 1,
     name: 'initial-schema',
     up: (db) => db.exec(INITIAL_SCHEMA)
+  },
+  {
+    version: 2,
+    name: 'optional-hierarchy',
+    up: (db) => db.exec(OPTIONAL_HIERARCHY)
   }
 ]
 
@@ -192,6 +255,11 @@ const MIGRATION_TABLE = `
     applied_at TEXT NOT NULL
   )
 `
+
+function foreignKeysEnabled(db: Db): boolean {
+  const row = db.prepare('PRAGMA foreign_keys').get() as { foreign_keys: number } | undefined
+  return row?.foreign_keys === 1
+}
 
 export function runMigrations(db: Db, migrations: Migration[] = MIGRATIONS): number {
   db.exec(MIGRATION_TABLE)
@@ -204,6 +272,10 @@ export function runMigrations(db: Db, migrations: Migration[] = MIGRATIONS): num
   let count = 0
   for (const migration of [...migrations].sort((a, b) => a.version - b.version)) {
     if (applied.has(migration.version)) continue
+    // FK precisa estar desligada antes do BEGIN: DROP TABLE com enforcement
+    // dispararia os `ON DELETE` das tabelas filhas. PRAGMA é no-op em transação.
+    const restoreForeignKeys = foreignKeysEnabled(db)
+    if (restoreForeignKeys) db.exec('PRAGMA foreign_keys = OFF')
     db.exec('BEGIN')
     try {
       migration.up(db)
@@ -215,6 +287,8 @@ export function runMigrations(db: Db, migrations: Migration[] = MIGRATIONS): num
     } catch (error) {
       db.exec('ROLLBACK')
       throw error
+    } finally {
+      if (restoreForeignKeys) db.exec('PRAGMA foreign_keys = ON')
     }
   }
   return count

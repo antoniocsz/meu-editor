@@ -17,7 +17,7 @@ export interface BrandInput {
 
 export interface Product {
   id: string
-  brandId: string
+  brandId: string | null
   name: string
   description: string | null
   createdAt: string
@@ -25,7 +25,7 @@ export interface Product {
 }
 
 export interface ProductInput {
-  brandId: string
+  brandId?: string | null
   name: string
   description?: string | null
 }
@@ -34,7 +34,7 @@ export type CampaignStatus = 'planned' | 'active' | 'paused' | 'done'
 
 export interface Campaign {
   id: string
-  productId: string
+  productId: string | null
   name: string
   objective: string | null
   audience: string | null
@@ -47,7 +47,7 @@ export interface Campaign {
 }
 
 export interface CampaignInput {
-  productId: string
+  productId?: string | null
   name: string
   objective?: string | null
   audience?: string | null
@@ -62,7 +62,7 @@ export type ContentStatus = 'draft' | 'in_progress' | 'ready' | 'exported'
 
 export interface Content {
   id: string
-  campaignId: string
+  campaignId: string | null
   title: string
   format: ContentFormat
   status: ContentStatus
@@ -71,7 +71,7 @@ export interface Content {
 }
 
 export interface ContentInput {
-  campaignId: string
+  campaignId?: string | null
   title: string
   format: ContentFormat
   status?: ContentStatus

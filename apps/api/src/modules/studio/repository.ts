@@ -88,7 +88,7 @@ export function deleteBrand(db: Db, id: string): void {
 
 type ProductRow = {
   id: string
-  brand_id: string
+  brand_id: string | null
   name: string
   description: string | null
   created_at: string
@@ -122,7 +122,7 @@ export function createProduct(db: Db, input: ProductInput): Product {
   const at = now()
   db.prepare(
     'INSERT INTO products (id, brand_id, name, description, created_at, updated_at) VALUES (?,?,?,?,?,?)'
-  ).run(id, input.brandId, input.name, input.description ?? null, at, at)
+  ).run(id, input.brandId ?? null, input.name, input.description ?? null, at, at)
   return getProduct(db, id)
 }
 
@@ -131,7 +131,7 @@ export function updateProduct(db: Db, id: string, input: Partial<ProductInput>):
   db.prepare(
     'UPDATE products SET brand_id = ?, name = ?, description = ?, updated_at = ? WHERE id = ?'
   ).run(
-    input.brandId ?? current.brandId,
+    input.brandId === undefined ? current.brandId : input.brandId,
     input.name ?? current.name,
     input.description === undefined ? current.description : input.description,
     now(),
@@ -149,7 +149,7 @@ export function deleteProduct(db: Db, id: string): void {
 
 type CampaignRow = {
   id: string
-  product_id: string
+  product_id: string | null
   name: string
   objective: string | null
   audience: string | null
@@ -197,7 +197,7 @@ export function createCampaign(db: Db, input: CampaignInput): Campaign {
      VALUES (?,?,?,?,?,?,?,?,?,?,?)`
   ).run(
     id,
-    input.productId,
+    input.productId ?? null,
     input.name,
     input.objective ?? null,
     input.audience ?? null,
@@ -217,7 +217,7 @@ export function updateCampaign(db: Db, id: string, input: Partial<CampaignInput>
     `UPDATE campaigns SET product_id = ?, name = ?, objective = ?, audience = ?, start_date = ?,
       end_date = ?, channels_json = ?, status = ?, updated_at = ? WHERE id = ?`
   ).run(
-    input.productId ?? current.productId,
+    input.productId === undefined ? current.productId : input.productId,
     input.name ?? current.name,
     input.objective === undefined ? current.objective : input.objective,
     input.audience === undefined ? current.audience : input.audience,
@@ -240,7 +240,7 @@ export function deleteCampaign(db: Db, id: string): void {
 
 type ContentRow = {
   id: string
-  campaign_id: string
+  campaign_id: string | null
   title: string
   format: Content['format']
   status: Content['status']
@@ -276,7 +276,7 @@ export function createContent(db: Db, input: ContentInput): Content {
   const at = now()
   db.prepare(
     'INSERT INTO contents (id, campaign_id, title, format, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?)'
-  ).run(id, input.campaignId, input.title, input.format, input.status ?? 'draft', at, at)
+  ).run(id, input.campaignId ?? null, input.title, input.format, input.status ?? 'draft', at, at)
   return getContent(db, id)
 }
 
@@ -285,7 +285,7 @@ export function updateContent(db: Db, id: string, input: Partial<ContentInput>):
   db.prepare(
     'UPDATE contents SET campaign_id = ?, title = ?, format = ?, status = ?, updated_at = ? WHERE id = ?'
   ).run(
-    input.campaignId ?? current.campaignId,
+    input.campaignId === undefined ? current.campaignId : input.campaignId,
     input.title ?? current.title,
     input.format ?? current.format,
     input.status ?? current.status,

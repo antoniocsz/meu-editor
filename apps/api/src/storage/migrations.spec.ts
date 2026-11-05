@@ -9,25 +9,82 @@ const versions = (db: DatabaseSync) =>
     }>
   ).map((row) => row.version)
 
+const foreignKeys = (db: DatabaseSync) =>
+  (db.prepare('PRAGMA foreign_keys').get() as { foreign_keys: number }).foreign_keys
+
+const count = (db: DatabaseSync, table: string) =>
+  (db.prepare(`SELECT COUNT(*) AS total FROM ${table}`).get() as { total: number }).total
+
+const notNull = (db: DatabaseSync, table: string, column: string) => {
+  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{
+    name: string
+    notnull: number
+  }>
+  return rows.find((row) => row.name === column)?.notnull
+}
+
+const onDelete = (db: DatabaseSync, table: string, column: string) => {
+  const rows = db.prepare(`PRAGMA foreign_key_list(${table})`).all() as Array<{
+    from: string
+    on_delete: string
+  }>
+  return rows.find((row) => row.from === column)?.on_delete
+}
+
+const at = '2026-11-05T00:00:00.000Z'
+
+/** Banco no formato v1 populado: marca → produto → campanha → conteúdo → roteiro. */
+function populatedV1() {
+  const db = new DatabaseSync(':memory:')
+  db.exec('PRAGMA foreign_keys = ON')
+  runMigrations(
+    db,
+    MIGRATIONS.filter((migration) => migration.version === 1)
+  )
+
+  db.prepare(
+    `INSERT INTO brands (id, name, colors_json, fonts_json, tone, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?)`
+  ).run('brand-1', 'Marca', '[]', '[]', null, at, at)
+  db.prepare(
+    `INSERT INTO products (id, brand_id, name, description, created_at, updated_at)
+     VALUES (?,?,?,?,?,?)`
+  ).run('product-1', 'brand-1', 'Produto', null, at, at)
+  db.prepare(
+    'INSERT INTO campaigns (id, product_id, name, created_at, updated_at) VALUES (?,?,?,?,?)'
+  ).run('campaign-1', 'product-1', 'Campanha', at, at)
+  db.prepare(
+    `INSERT INTO contents (id, campaign_id, title, format, created_at, updated_at)
+     VALUES (?,?,?,?,?,?)`
+  ).run('content-1', 'campaign-1', 'Vídeo', 'video', at, at)
+  db.prepare(
+    `INSERT INTO scripts (id, content_id, version, created_at, updated_at)
+     VALUES (?,?,?,?,?)`
+  ).run('script-1', 'content-1', 1, at, at)
+
+  return db
+}
+
 describe('migrações', () => {
-  it('aplica a versão inicial e não reaplica em um banco já migrado', () => {
+  it('aplica as versões 1 e 2 e não reaplica em um banco já migrado', () => {
     const db = openDb(':memory:')
-    expect(versions(db)).toEqual([1])
+    expect(versions(db)).toEqual([1, 2])
     expect(runMigrations(db)).toBe(0)
-    expect(versions(db)).toEqual([1])
+    expect(versions(db)).toEqual([1, 2])
+    expect(foreignKeys(db)).toBe(1)
   })
 
-  it('registra a versão em banco legado que já tinha as tabelas', () => {
+  it('registra as versões em banco legado que já tinha as tabelas', () => {
     const db = new DatabaseSync(':memory:')
     db.exec('CREATE TABLE brands (id TEXT PRIMARY KEY, name TEXT NOT NULL)')
-    expect(runMigrations(db)).toBe(1)
-    expect(versions(db)).toEqual([1])
+    expect(runMigrations(db)).toBe(2)
+    expect(versions(db)).toEqual([1, 2])
   })
 
   it('faz rollback e não registra versão quando uma migração falha', () => {
     const db = openDb(':memory:')
     const failing: Migration = {
-      version: 2,
+      version: 3,
       name: 'falha-proposital',
       up: (database) => {
         database.exec('CREATE TABLE tmp_migration (id TEXT)')
@@ -36,9 +93,75 @@ describe('migrações', () => {
     }
 
     expect(() => runMigrations(db, [...MIGRATIONS, failing])).toThrow('boom')
-    expect(versions(db)).toEqual([1])
+    expect(versions(db)).toEqual([1, 2])
+    expect(foreignKeys(db)).toBe(1)
     expect(
       db.prepare("SELECT name FROM sqlite_master WHERE name = 'tmp_migration'").get()
     ).toBeUndefined()
+  })
+
+  it('migra banco v1 populado preservando contagens e vínculos', () => {
+    const db = populatedV1()
+
+    expect(runMigrations(db)).toBe(1)
+    expect(versions(db)).toEqual([1, 2])
+    expect(foreignKeys(db)).toBe(1)
+
+    expect(count(db, 'brands')).toBe(1)
+    expect(count(db, 'products')).toBe(1)
+    expect(count(db, 'campaigns')).toBe(1)
+    expect(count(db, 'contents')).toBe(1)
+    expect(count(db, 'scripts')).toBe(1)
+
+    expect(
+      db.prepare('SELECT brand_id FROM products WHERE id = ?').get('product-1')
+    ).toEqual({ brand_id: 'brand-1' })
+    expect(
+      db.prepare('SELECT product_id FROM campaigns WHERE id = ?').get('campaign-1')
+    ).toEqual({ product_id: 'product-1' })
+    expect(
+      db.prepare('SELECT campaign_id FROM contents WHERE id = ?').get('content-1')
+    ).toEqual({ campaign_id: 'campaign-1' })
+
+    expect(notNull(db, 'products', 'brand_id')).toBe(0)
+    expect(notNull(db, 'campaigns', 'product_id')).toBe(0)
+    expect(notNull(db, 'contents', 'campaign_id')).toBe(0)
+    expect(onDelete(db, 'products', 'brand_id')).toBe('SET NULL')
+    expect(onDelete(db, 'campaigns', 'product_id')).toBe('SET NULL')
+    expect(onDelete(db, 'contents', 'campaign_id')).toBe('SET NULL')
+    expect(db.prepare('SELECT name FROM brands WHERE id = ?').get('brand-1')).toEqual({
+      name: 'Marca'
+    })
+
+    const indexes = db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_%'")
+      .all() as Array<{ name: string }>
+    expect(indexes.map((row) => row.name)).toEqual(
+      expect.arrayContaining(['idx_products_brand', 'idx_campaigns_product', 'idx_contents_campaign'])
+    )
+  })
+
+  it('desvincula a cadeia ao remover marca, produto e campanha', () => {
+    const db = populatedV1()
+    runMigrations(db)
+
+    db.prepare('DELETE FROM brands WHERE id = ?').run('brand-1')
+    expect(db.prepare('SELECT brand_id FROM products WHERE id = ?').get('product-1')).toEqual({
+      brand_id: null
+    })
+    expect(count(db, 'products')).toBe(1)
+
+    db.prepare('DELETE FROM products WHERE id = ?').run('product-1')
+    expect(
+      db.prepare('SELECT product_id FROM campaigns WHERE id = ?').get('campaign-1')
+    ).toEqual({ product_id: null })
+    expect(count(db, 'campaigns')).toBe(1)
+
+    db.prepare('DELETE FROM campaigns WHERE id = ?').run('campaign-1')
+    expect(
+      db.prepare('SELECT campaign_id FROM contents WHERE id = ?').get('content-1')
+    ).toEqual({ campaign_id: null })
+    expect(count(db, 'contents')).toBe(1)
+    expect(count(db, 'scripts')).toBe(1)
   })
 })

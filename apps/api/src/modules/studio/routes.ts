@@ -40,10 +40,10 @@ const brandPatch = { ...brandCreate, required: [], minProperties: 1 } as const
 
 const productCreate = {
   type: 'object',
-  required: ['brandId', 'name'],
+  required: ['name'],
   additionalProperties: false,
   properties: {
-    brandId: { type: 'string', minLength: 1 },
+    brandId: { type: ['string', 'null'], minLength: 1 },
     name: { type: 'string', minLength: 1 },
     description: { type: ['string', 'null'] }
   }
@@ -53,10 +53,10 @@ const productPatch = { ...productCreate, required: [], minProperties: 1 } as con
 
 const campaignCreate = {
   type: 'object',
-  required: ['productId', 'name'],
+  required: ['name'],
   additionalProperties: false,
   properties: {
-    productId: { type: 'string', minLength: 1 },
+    productId: { type: ['string', 'null'], minLength: 1 },
     name: { type: 'string', minLength: 1 },
     objective: { type: ['string', 'null'] },
     audience: { type: ['string', 'null'] },
@@ -71,10 +71,10 @@ const campaignPatch = { ...campaignCreate, required: [], minProperties: 1 } as c
 
 const contentCreate = {
   type: 'object',
-  required: ['campaignId', 'title', 'format'],
+  required: ['title', 'format'],
   additionalProperties: false,
   properties: {
-    campaignId: { type: 'string', minLength: 1 },
+    campaignId: { type: ['string', 'null'], minLength: 1 },
     title: { type: 'string', minLength: 1 },
     format: { type: 'string', enum: ['video', 'image', 'thumbnail', 'carousel', 'post'] },
     status: { type: 'string', enum: ['draft', 'in_progress', 'ready', 'exported'] }
