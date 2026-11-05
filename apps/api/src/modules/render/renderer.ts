@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawn, type ChildProcess } from 'node:child_process'
 import ffmpegPath from 'ffmpeg-static'
+import ffprobeStatic from 'ffprobe-static'
 import type { RenderFormat, RenderJob, VideoProject } from '@saas/contracts'
 import type { Db } from '../../storage'
 import { assetFilePath, dataRoot } from '../../storage'
@@ -29,7 +30,22 @@ function fontOption() {
   return "font='Sans'"
 }
 
-export function buildFilter(project: VideoProject, width: number, height: number, exportDir: string, jobId: string) {
+export interface FilterPlan {
+  filter: string
+  /** true quando existe pelo menos uma fonte de áudio para mapear. */
+  hasAudio: boolean
+  /** Índice do input da faixa externa (depois dos clipes), quando houver. */
+  externalAudioIndex: number | null
+}
+
+export function buildFilter(
+  project: VideoProject,
+  width: number,
+  height: number,
+  exportDir: string,
+  jobId: string,
+  clipHasAudio: boolean[] = []
+): FilterPlan {
   const parts: string[] = []
   const labels: string[] = []
 
@@ -40,9 +56,19 @@ export function buildFilter(project: VideoProject, width: number, height: number
     labels.push(`[v${index}]`)
     parts.push(
       `[${index}:v]trim=start=${clip.trimStart}:end=${clip.trimEnd},setpts=PTS-STARTPTS,` +
+        'fps=30,settb=AVTB,format=yuv420p,' +
         `scale=${width}:${height}:force_original_aspect_ratio=decrease,` +
         `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1[v${index}]`
     )
+
+    if (clipHasAudio[index]) {
+      const volume = Math.max(0, Math.min(2, clip.volume ?? 1))
+      parts.push(
+        `[${index}:a]atrim=start=${clip.trimStart}:end=${clip.trimEnd},asetpts=PTS-STARTPTS,` +
+          `volume=${volume},aresample=48000,` +
+          `aformat=sample_fmts=fltp:channel_layouts=stereo[a${index}]`
+      )
+    }
   })
 
   if (labels.length > 1) {
@@ -58,7 +84,7 @@ export function buildFilter(project: VideoProject, width: number, height: number
     const file = `cap-${jobId}-${index}.txt`
     fs.writeFileSync(path.join(exportDir, file), caption.text, 'utf8')
     draw.push(
-      `drawtext=textfile=${file}:${font}:fontsize=48:fontcolor=white:` +
+      `drawtext=textfile=${file}:${font}:fontsize=48:fontcolor=white:expansion=none:` +
         'box=1:boxcolor=black@0.5:boxborderw=12:x=(w-text_w)/2:y=h-th-80:' +
         `enable='between(t,${caption.start},${caption.end})'`
     )
@@ -70,7 +96,7 @@ export function buildFilter(project: VideoProject, width: number, height: number
     const y =
       overlay.position === 'top' ? '80' : overlay.position === 'center' ? '(h-th)/2' : 'h-th-80'
     draw.push(
-      `drawtext=textfile=${file}:${font}:fontsize=56:fontcolor=white:` +
+      `drawtext=textfile=${file}:${font}:fontsize=56:fontcolor=white:expansion=none:` +
         `box=1:boxcolor=black@0.35:boxborderw=12:x=(w-text_w)/2:y=${y}:` +
         `enable='between(t,${overlay.start},${overlay.end})'`
     )
@@ -82,7 +108,67 @@ export function buildFilter(project: VideoProject, width: number, height: number
     parts.push('[base]null[vout]')
   }
 
-  return parts.join(';')
+  const clipAudio = project.clips.flatMap((_, index) =>
+    clipHasAudio[index] ? [`[a${index}]`] : []
+  )
+  let audioOut: string | null = null
+
+  if (clipAudio.length > 1) {
+    parts.push(`${clipAudio.join('')}concat=n=${clipAudio.length}:v=0:a=1[aclip]`)
+    audioOut = '[aclip]'
+  } else if (clipAudio.length === 1) {
+    parts.push(`${clipAudio[0]}anull[aclip]`)
+    audioOut = '[aclip]'
+  }
+
+  const externalAudioIndex = project.audioAssetId ? project.clips.length : null
+  if (externalAudioIndex !== null) {
+    const volume = Math.max(0, Math.min(2, project.audioVolume ?? 1))
+    parts.push(
+      `[${externalAudioIndex}:a]volume=${volume},aresample=48000,` +
+        'aformat=sample_fmts=fltp:channel_layouts=stereo[aext]'
+    )
+    if (audioOut) {
+      parts.push(`${audioOut}[aext]amix=inputs=2:duration=longest:normalize=0[aout]`)
+    } else {
+      parts.push('[aext]anull[aout]')
+    }
+    audioOut = '[aout]'
+  } else if (audioOut !== null) {
+    parts.push(`${audioOut}anull[aout]`)
+    audioOut = '[aout]'
+  }
+
+  return {
+    filter: parts.join(';'),
+    hasAudio: audioOut !== null,
+    externalAudioIndex
+  }
+}
+
+async function probeHasAudio(file: string): Promise<boolean> {
+  const ffprobe = ffprobeStatic?.path
+  if (!ffprobe) return false
+  return new Promise((resolve) => {
+    const child = spawn(
+      ffprobe,
+      ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'json', file],
+      { shell: false, stdio: ['ignore', 'pipe', 'ignore'] }
+    )
+    let output = ''
+    child.stdout?.on('data', (chunk) => {
+      output = `${output}${chunk}`
+    })
+    child.on('error', () => resolve(false))
+    child.on('close', () => {
+      try {
+        const parsed = JSON.parse(output) as { streams?: unknown[] }
+        resolve((parsed.streams?.length ?? 0) > 0)
+      } catch {
+        resolve(false)
+      }
+    })
+  })
 }
 
 export function exportDirFor(contentId: string) {
@@ -162,24 +248,18 @@ export async function executeRender(
     const audioPath = project.audioAssetId
       ? assetFilePath(getAssetFile(db, project.audioAssetId))
       : null
-    const filter = buildFilter(project, width, height, exportDir, job.id)
+    const clipHasAudio = await Promise.all(clipPaths.map((file) => probeHasAudio(file)))
+    const plan = buildFilter(project, width, height, exportDir, job.id, clipHasAudio)
 
     const args = ['-y']
     for (const clip of clipPaths) args.push('-i', clip)
-    if (audioPath) {
-      args.push('-i', audioPath)
-      const audioIndex = clipPaths.length
-      args.push(
-        '-filter_complex',
-        `${filter};[${audioIndex}:a]volume=${project.audioVolume}[a]`,
-        '-map',
-        '[vout]',
-        '-map',
-        '[a]',
-        '-shortest'
-      )
+    if (audioPath) args.push('-i', audioPath)
+    args.push('-filter_complex', plan.filter, '-map', '[vout]')
+    if (plan.hasAudio) {
+      args.push('-map', '[aout]')
+      if (audioPath) args.push('-shortest')
     } else {
-      args.push('-filter_complex', filter, '-map', '[vout]', '-an')
+      args.push('-an')
     }
     args.push(
       '-c:v',
