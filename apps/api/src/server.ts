@@ -50,16 +50,48 @@ export function isAllowedOrigin(origin: string | undefined): boolean {
 
 export function buildApp(options: BuildAppOptions = {}) {
   const db = options.db ?? openDb(options.dbPath)
-  const app = Fastify({ logger: false })
+  const isTest = process.env.NODE_ENV === 'test'
+  const logLevel = process.env.LOG_LEVEL ?? 'info'
+  const app = Fastify({
+    logger:
+      isTest || logLevel === 'silent'
+        ? false
+        : {
+          level: logLevel,
+          redact: {
+            paths: [
+              'req.headers.authorization',
+              'req.headers.cookie',
+              'res.headers["set-cookie"]'
+            ],
+            censor: '[redacted]'
+          }
+        }
+  })
 
-  app.setErrorHandler((err: FastifyError, _req, reply) => {
+  app.setErrorHandler((err: FastifyError, req, reply) => {
     if (err instanceof NotFoundError) {
       return reply.code(404).send({ error: err.message })
     }
     if (err.validation) {
       return reply.code(400).send({ error: err.message })
     }
-    return reply.code(500).send({ error: 'erro interno' })
+
+    // 413/415 e outros erros de transporte já vêm com status 4xx: preserva.
+    const statusCode =
+      typeof err.statusCode === 'number' && err.statusCode >= 400 && err.statusCode < 500
+        ? err.statusCode
+        : 500
+
+    if (statusCode >= 500) {
+      req.log.error({ err }, 'erro não tratado')
+    } else {
+      req.log.warn({ statusCode, message: err.message }, 'requisição rejeitada')
+    }
+
+    return reply
+      .code(statusCode)
+      .send({ error: statusCode >= 500 ? 'erro interno' : err.message })
   })
 
   app.addHook('onRequest', async (req, reply) => {

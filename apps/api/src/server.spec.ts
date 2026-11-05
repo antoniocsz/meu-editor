@@ -85,3 +85,19 @@ describe('guard de host/origin', () => {
     }
   })
 })
+
+describe('error handler', () => {
+  it('preserva status 4xx do Fastify em vez de virar 500', async () => {
+    const app = buildApp({ db: openDb(':memory:') })
+    await app.ready()
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/brands',
+      headers: { 'content-type': 'application/xml' },
+      payload: 'nao-e-json'
+    })
+    expect(res.statusCode).toBe(415)
+    expect(res.json().error).not.toBe('erro interno')
+    await app.close()
+  })
+})

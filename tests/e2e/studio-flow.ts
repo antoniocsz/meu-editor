@@ -10,6 +10,7 @@ import { openDb } from '../../apps/api/src/storage'
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-e2e-'))
 process.env.DATA_DIR = dataDir
 process.env.RENDER_MODE = 'mock'
+process.env.LOG_LEVEL = 'silent'
 process.env.ORCHESTRATOR = 'mock'
 
 const app = buildApp({ db: openDb(':memory:') })
