@@ -5,10 +5,13 @@ import type { RenderFormat, RenderInput } from '@saas/contracts'
 import type { Db } from '../../storage'
 import {
   createRenderJob,
+  findActiveRenderJob,
   getRenderJob,
-  listRenderJobs
+  listRenderJobs,
+  recoverInterruptedJobs
 } from './repository'
-import { executeRender, FORMATS } from './renderer'
+import { RenderQueue } from './queue'
+import { FORMATS } from './renderer'
 
 const bodySchema = {
   type: 'object',
@@ -21,15 +24,33 @@ type IdParams = { id: string }
 type ContentParams = { contentId: string }
 
 export function registerRenderRoutes(app: FastifyInstance, db: Db) {
+  const queue = new RenderQueue(db, {
+    concurrency: Number(process.env.RENDER_CONCURRENCY ?? 1),
+    timeoutMs: Number(process.env.RENDER_TIMEOUT_MS ?? 5 * 60_000)
+  })
+
+  // Jobs de uma execução anterior não têm processo dono: falham explicitamente.
+  recoverInterruptedJobs(db)
+
+  app.addHook('onClose', async () => {
+    await queue.shutdown()
+  })
+
   app.post<{ Params: ContentParams; Body: RenderInput }>(
     '/api/contents/:contentId/render',
     { schema: { body: bodySchema } },
     async (req, reply) => {
-      const job = createRenderJob(db, req.params.contentId, req.body.format as RenderFormat)
-      await executeRender(db, job)
-      const updated = getRenderJob(db, job.id)
-      reply.code(updated.status === 'done' ? 200 : 202)
-      return updated
+      const format = req.body.format as RenderFormat
+      const active = findActiveRenderJob(db, req.params.contentId, format)
+      if (active) {
+        reply.code(202)
+        return active
+      }
+      const job = createRenderJob(db, req.params.contentId, format)
+      queue.enqueue(job)
+      reply.code(202)
+      reply.header('location', `/api/render-jobs/${job.id}`)
+      return job
     }
   )
 

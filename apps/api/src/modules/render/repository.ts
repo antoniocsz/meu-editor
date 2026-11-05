@@ -64,3 +64,27 @@ export function listRenderJobs(db: Db, contentId?: string): RenderJob[] {
     : (db.prepare('SELECT * FROM render_jobs ORDER BY created_at DESC').all() as JobRow[])
   return rows.map(jobFrom)
 }
+
+/** Job ainda na fila/rodando para o mesmo conteúdo e formato (deduplicação). */
+export function findActiveRenderJob(
+  db: Db,
+  contentId: string,
+  format: RenderFormat
+): RenderJob | null {
+  const row = db
+    .prepare(
+      "SELECT * FROM render_jobs WHERE content_id = ? AND format = ? AND status IN ('queued','running') ORDER BY created_at DESC LIMIT 1"
+    )
+    .get(contentId, format) as JobRow | undefined
+  return row ? jobFrom(row) : null
+}
+
+/** No boot, jobs que ficaram abertos não têm processo dono: falham de forma explícita. */
+export function recoverInterruptedJobs(db: Db): number {
+  const result = db
+    .prepare(
+      "UPDATE render_jobs SET status = 'error', error = ?, updated_at = ? WHERE status IN ('queued','running')"
+    )
+    .run('interrompido por reinício do servidor', new Date().toISOString())
+  return Number(result.changes)
+}

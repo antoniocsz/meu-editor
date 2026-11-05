@@ -20,6 +20,15 @@ async function call<T = any>(method: string, url: string, payload?: unknown): Pr
   return res.json() as T
 }
 
+async function waitForJob(id: string) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const job = await call('GET', `/api/render-jobs/${id}`)
+    if (job.status === 'done' || job.status === 'error') return job
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  throw new Error(`render ${id} não terminou`)
+}
+
 async function main() {
   await app.ready()
 
@@ -92,13 +101,15 @@ async function main() {
   })
 
   const render = await call('POST', `/api/contents/${content.id}/render`, { format: '9:16' })
-  assert.equal(render.status, 'done')
+  assert.equal(render.status, 'queued')
+  const finished = await waitForJob(render.id)
+  assert.equal(finished.status, 'done')
 
-  const video = await app.inject({ method: 'GET', url: `/api/render-jobs/${render.id}/file` })
+  const video = await app.inject({ method: 'GET', url: `/api/render-jobs/${finished.id}/file` })
   assert.equal(video.statusCode, 200)
   assert.ok(video.rawPayload.length > 0)
 
-  const pkg = await call('GET', `/api/render-jobs/${render.id}/package`)
+  const pkg = await call('GET', `/api/render-jobs/${finished.id}/package`)
   assert.equal(pkg.format, '9:16')
   assert.ok(pkg.platforms.includes('tiktok'))
 
@@ -108,7 +119,7 @@ async function main() {
     script: script.version,
     scenes: 1,
     thumbnail: thumbnail.name,
-    render: render.status,
+    render: finished.status,
     package: pkg.platforms.length
   })
 }

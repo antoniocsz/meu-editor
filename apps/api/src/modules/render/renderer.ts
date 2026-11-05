@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import ffmpegPath from 'ffmpeg-static'
 import type { RenderFormat, RenderJob, VideoProject } from '@saas/contracts'
 import type { Db } from '../../storage'
@@ -102,10 +102,36 @@ export function exportPackage(db: Db, contentId: string, format: RenderFormat, p
   }
 }
 
-export async function executeRender(db: Db, job: RenderJob) {
+export interface RenderOptions {
+  signal?: AbortSignal
+  timeoutMs?: number
+}
+
+function safeUpdate(db: Db, id: string, patch: Parameters<typeof updateRenderJob>[2]) {
+  try {
+    updateRenderJob(db, id, patch)
+  } catch {
+    // O banco pode ter fechado durante o shutdown; não derruba o processo.
+  }
+}
+
+function killProcessTree(child: ChildProcess) {
+  if (!child.pid) return
+  if (process.platform === 'win32') {
+    spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { shell: false, stdio: 'ignore' })
+    return
+  }
+  child.kill('SIGKILL')
+}
+
+export async function executeRender(
+  db: Db,
+  job: RenderJob,
+  options: RenderOptions = {}
+): Promise<void> {
   const project = getVideoProject(db, job.contentId)
   if (project.clips.length === 0) {
-    updateRenderJob(db, job.id, { status: 'error', error: 'timeline sem clipes' })
+    safeUpdate(db, job.id, { status: 'error', error: 'timeline sem clipes' })
     return
   }
 
@@ -116,16 +142,20 @@ export async function executeRender(db: Db, job: RenderJob) {
   const outputPath = path.join(exportDir, outputFile)
 
   if (process.env.RENDER_MODE === 'mock') {
+    if (options.signal?.aborted) {
+      safeUpdate(db, job.id, { status: 'error', error: 'render interrompido' })
+      return
+    }
     fs.writeFileSync(outputPath, 'mock-video')
     fs.writeFileSync(
       path.join(exportDir, `${job.id}.json`),
       JSON.stringify(exportPackage(db, job.contentId, job.format, project), null, 2)
     )
-    updateRenderJob(db, job.id, { status: 'done', outputPath })
+    safeUpdate(db, job.id, { status: 'done', outputPath })
     return
   }
 
-  updateRenderJob(db, job.id, { status: 'running' })
+  safeUpdate(db, job.id, { status: 'running' })
 
   try {
     const clipPaths = project.clips.map((clip) => assetFilePath(getAssetFile(db, clip.assetId)))
@@ -176,15 +206,49 @@ export async function executeRender(db: Db, job: RenderJob) {
     child.stderr?.on('data', (chunk) => {
       stderr = `${stderr}${chunk}`.slice(-2000)
     })
-    child.on('error', (err) => {
-      updateRenderJob(db, job.id, { status: 'error', error: err.message })
-    })
-    child.on('close', (code) => {
-      if (code === 0) updateRenderJob(db, job.id, { status: 'done', outputPath })
-      else updateRenderJob(db, job.id, { status: 'error', error: stderr || `ffmpeg saiu com ${code}` })
+
+    await new Promise<void>((resolve) => {
+      let settled = false
+      let timer: NodeJS.Timeout | null = null
+
+      const finish = (patch: Parameters<typeof updateRenderJob>[2]) => {
+        if (settled) return
+        settled = true
+        if (timer) clearTimeout(timer)
+        options.signal?.removeEventListener('abort', onAbort)
+        safeUpdate(db, job.id, patch)
+        resolve()
+      }
+
+      const onAbort = () => {
+        killProcessTree(child)
+        finish({ status: 'error', error: 'render interrompido' })
+      }
+
+      if (options.signal?.aborted) {
+        onAbort()
+        return
+      }
+      options.signal?.addEventListener('abort', onAbort, { once: true })
+
+      if (options.timeoutMs && options.timeoutMs > 0) {
+        timer = setTimeout(() => {
+          killProcessTree(child)
+          finish({
+            status: 'error',
+            error: `render excedeu o tempo limite de ${Math.round(options.timeoutMs! / 1000)}s`
+          })
+        }, options.timeoutMs)
+      }
+
+      child.on('error', (err) => finish({ status: 'error', error: err.message }))
+      child.on('close', (code) => {
+        if (code === 0) finish({ status: 'done', outputPath, error: null })
+        else finish({ status: 'error', error: stderr || `ffmpeg saiu com ${code}` })
+      })
     })
   } catch (err) {
-    updateRenderJob(db, job.id, {
+    safeUpdate(db, job.id, {
       status: 'error',
       error: err instanceof Error ? err.message : String(err)
     })

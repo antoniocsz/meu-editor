@@ -4,12 +4,13 @@ import os from 'node:os'
 import path from 'node:path'
 import type { FastifyInstance } from 'fastify'
 import { buildApp } from '../../server'
-import { openDb } from '../../storage'
+import { openDb, type Db } from '../../storage'
 
 const tmpdir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'render-test-'))
 
 describe('render api (mock)', () => {
   let app: FastifyInstance
+  let db: Db
   let contentId: string
   let dataDir: string
   const previous = process.env.DATA_DIR
@@ -19,7 +20,8 @@ describe('render api (mock)', () => {
     dataDir = tmpdir()
     process.env.DATA_DIR = dataDir
     process.env.RENDER_MODE = 'mock'
-    app = buildApp({ db: openDb(':memory:') })
+    db = openDb(':memory:')
+    app = buildApp({ db })
     await app.ready()
 
     const brand = await app.inject({ method: 'POST', url: '/api/brands', payload: { name: 'B' } })
@@ -66,9 +68,11 @@ describe('render api (mock)', () => {
       url: `/api/contents/${contentId}/render`,
       payload: { format: '9:16' }
     })
-    expect([200, 202]).toContain(render.statusCode)
-    expect(render.json().status).toBe('done')
+    expect(render.statusCode).toBe(202)
+    expect(['queued', 'running', 'done']).toContain(render.json().status)
     const jobId = render.json().id
+    const finished = await waitForJob(jobId)
+    expect(finished.status).toBe('done')
 
     const file = await app.inject({ method: 'GET', url: `/api/render-jobs/${jobId}/file` })
     expect(file.statusCode).toBe(200)
@@ -83,4 +87,25 @@ describe('render api (mock)', () => {
     const list = await app.inject({ method: 'GET', url: `/api/render-jobs?contentId=${contentId}` })
     expect(list.json()).toHaveLength(1)
   })
+
+  it('deduplica job ativo e recupera jobs interrompidos', async () => {
+    db.prepare(
+      'INSERT INTO render_jobs (id, content_id, format, status, created_at, updated_at) VALUES (?,?,?,?,?,?)'
+    ).run('running-1', contentId, '1:1', 'running', new Date().toISOString(), new Date().toISOString())
+
+    const { recoverInterruptedJobs, findActiveRenderJob } = await import('./repository')
+    expect(findActiveRenderJob(db, contentId, '1:1')?.id).toBe('running-1')
+    expect(recoverInterruptedJobs(db)).toBe(1)
+    expect(findActiveRenderJob(db, contentId, '1:1')).toBeNull()
+  })
+
+  async function waitForJob(id: string, attempts = 100) {
+    for (let i = 0; i < attempts; i++) {
+      const res = await app.inject({ method: 'GET', url: `/api/render-jobs/${id}` })
+      const job = res.json()
+      if (job.status === 'done' || job.status === 'error') return job
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+    throw new Error(`render ${id} não terminou`)
+  }
 })
