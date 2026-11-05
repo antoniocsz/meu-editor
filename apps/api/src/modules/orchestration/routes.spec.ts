@@ -40,6 +40,25 @@ describe('orchestration api (mock)', () => {
     expect(list.json()).toHaveLength(1)
   })
 
+  it('pagina agent-runs com limit/offset', async () => {
+    await app.inject({
+      method: 'POST',
+      url: '/api/agent-runs',
+      payload: { skill: 'scriptwriter', prompt: 'segundo roteiro', model: 'glm-5.3-flash' }
+    })
+
+    const firstPage = await app.inject({ method: 'GET', url: '/api/agent-runs?limit=1' })
+    expect(firstPage.statusCode).toBe(200)
+    expect(firstPage.json()).toHaveLength(1)
+
+    const nextPage = await app.inject({ method: 'GET', url: '/api/agent-runs?limit=1&offset=1' })
+    expect(nextPage.statusCode).toBe(200)
+    expect(nextPage.json()[0].id).not.toBe(firstPage.json()[0].id)
+
+    const invalid = await app.inject({ method: 'GET', url: '/api/agent-runs?limit=500' })
+    expect(invalid.statusCode).toBe(400)
+  })
+
   it('rejeita skill desconhecida', async () => {
     const res = await app.inject({
       method: 'POST',

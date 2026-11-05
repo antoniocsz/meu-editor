@@ -27,10 +27,21 @@ const runFrom = (row: AgentRunRow): AgentRun => ({
   createdAt: row.created_at
 })
 
-export function listAgentRuns(db: Db, contentId?: string): AgentRun[] {
-  const rows = contentId
-    ? (db.prepare('SELECT * FROM agent_runs WHERE content_id = ? ORDER BY created_at DESC LIMIT 50').all(contentId) as AgentRunRow[])
-    : (db.prepare('SELECT * FROM agent_runs ORDER BY created_at DESC LIMIT 50').all() as AgentRunRow[])
+export function listAgentRuns(
+  db: Db,
+  filters: { contentId?: string; limit?: number; offset?: number } = {}
+): AgentRun[] {
+  const limit = Math.min(100, Math.max(1, filters.limit ?? 50))
+  const offset = Math.max(0, filters.offset ?? 0)
+  const rows = filters.contentId
+    ? (db
+      .prepare(
+        'SELECT * FROM agent_runs WHERE content_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?'
+      )
+      .all(filters.contentId, limit, offset) as AgentRunRow[])
+    : (db
+      .prepare('SELECT * FROM agent_runs ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?')
+      .all(limit, offset) as AgentRunRow[])
   return rows.map(runFrom)
 }
 
@@ -66,5 +77,5 @@ export function createAgentRun(
     input.error,
     at
   )
-  return listAgentRuns(db, input.contentId ?? undefined).find((run) => run.id === id)!
+  return runFrom(db.prepare('SELECT * FROM agent_runs WHERE id = ?').get(id) as AgentRunRow)
 }

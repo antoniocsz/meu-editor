@@ -107,6 +107,31 @@ describe('assets api', () => {
     expect(fake.statusCode).toBe(415)
   })
 
+  it('pagina com limit/offset e rejeita limit inválido', async () => {
+    const boundary = '----assets-page'
+    const second = await app.inject({
+      method: 'POST',
+      url: '/api/assets',
+      headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+      payload: multipart(boundary, 'segunda.png', 'image/png', PNG_1X1)
+    })
+    expect(second.statusCode).toBe(201)
+    const secondId = second.json().id
+
+    const firstPage = await app.inject({ method: 'GET', url: '/api/assets?limit=1' })
+    expect(firstPage.statusCode).toBe(200)
+    expect(firstPage.json()).toHaveLength(1)
+
+    const nextPage = await app.inject({ method: 'GET', url: '/api/assets?limit=1&offset=1' })
+    expect(nextPage.statusCode).toBe(200)
+    expect(nextPage.json()).toHaveLength(1)
+    expect(nextPage.json()[0].id).not.toBe(firstPage.json()[0].id)
+    expect([firstPage.json()[0].id, nextPage.json()[0].id]).toContain(secondId)
+
+    const invalid = await app.inject({ method: 'GET', url: '/api/assets?limit=0' })
+    expect(invalid.statusCode).toBe(400)
+  })
+
   it('remove asset e arquivo', async () => {
     const del = await app.inject({ method: 'DELETE', url: `/api/assets/${assetId}` })
     expect(del.statusCode).toBe(204)

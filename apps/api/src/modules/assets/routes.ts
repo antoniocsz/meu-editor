@@ -47,6 +47,18 @@ const patchBody = {
   }
 }
 
+const listQuerySchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    kind: { type: 'string' },
+    tag: { type: 'string' },
+    contentId: { type: 'string' },
+    limit: { type: 'integer', minimum: 1, maximum: 100 },
+    offset: { type: 'integer', minimum: 0 }
+  }
+}
+
 type IdParams = { id: string }
 
 function field(fields: Record<string, unknown>, key: string) {
@@ -55,8 +67,11 @@ function field(fields: Record<string, unknown>, key: string) {
 }
 
 export function registerAssetsRoutes(app: FastifyInstance, db: Db) {
-  app.get<{ Querystring: { kind?: string; tag?: string; contentId?: string } }>(
+  app.get<{
+    Querystring: { kind?: string; tag?: string; contentId?: string; limit?: number; offset?: number }
+  }>(
     '/api/assets',
+    { schema: { querystring: listQuerySchema } },
     async (req) => listAssets(db, req.query)
   )
 

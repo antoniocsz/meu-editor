@@ -51,10 +51,16 @@ function assertContent(db: Db, contentId: string | null) {
 
 export function listAssets(
   db: Db,
-  filters: { kind?: string; tag?: string; contentId?: string } = {}
+  filters: {
+    kind?: string
+    tag?: string
+    contentId?: string
+    limit?: number
+    offset?: number
+  } = {}
 ): Asset[] {
   const where: string[] = []
-  const params: string[] = []
+  const params: Array<string | number> = []
   if (filters.kind) {
     where.push('kind = ?')
     params.push(filters.kind)
@@ -63,10 +69,19 @@ export function listAssets(
     where.push('content_id = ?')
     params.push(filters.contentId)
   }
-  const sql = `SELECT * FROM assets${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC`
+  if (filters.tag) {
+    where.push('EXISTS (SELECT 1 FROM json_each(tags_json) WHERE value = ?)')
+    params.push(filters.tag)
+  }
+
+  const limit = Math.min(100, Math.max(1, filters.limit ?? 100))
+  const offset = Math.max(0, filters.offset ?? 0)
+  const sql =
+    `SELECT * FROM assets${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ` +
+    'ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?'
+  params.push(limit, offset)
   const rows = db.prepare(sql).all(...params) as AssetRow[]
-  const assets = rows.map(assetFrom)
-  return filters.tag ? assets.filter((asset) => asset.tags.includes(filters.tag!)) : assets
+  return rows.map(assetFrom)
 }
 
 export function getAsset(db: Db, id: string): Asset {

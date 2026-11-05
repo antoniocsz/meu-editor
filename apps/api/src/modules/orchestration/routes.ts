@@ -17,11 +17,23 @@ const bodySchema = {
   }
 }
 
+const listQuerySchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    contentId: { type: 'string' },
+    limit: { type: 'integer', minimum: 1, maximum: 100 },
+    offset: { type: 'integer', minimum: 0 }
+  }
+}
+
 export function registerOrchestrationRoutes(app: FastifyInstance, db: Db) {
   app.get('/api/agents/skills', async () => listAgentSkills())
 
-  app.get<{ Querystring: { contentId?: string } }>('/api/agent-runs', async (req) =>
-    listAgentRuns(db, req.query.contentId)
+  app.get<{ Querystring: { contentId?: string; limit?: number; offset?: number } }>(
+    '/api/agent-runs',
+    { schema: { querystring: listQuerySchema } },
+    async (req) => listAgentRuns(db, req.query)
   )
 
   app.post<{ Body: AgentRunInput }>(
