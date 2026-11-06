@@ -36,6 +36,60 @@ describe('image providers api', () => {
     expect(openai.available).toBe(false)
   })
 
+  it('openai fica indisponível sem chave e disponível quando a env existe', async () => {
+    vi.stubEnv('OPENAI_API_KEY', '')
+    try {
+      const res = await app.inject({ method: 'GET', url: '/api/image-providers' })
+      const openai = res.json().find((item: { id: string }) => item.id === 'openai')
+      expect(openai.available).toBe(false)
+      expect(openai.reason).toBe('defina OPENAI_API_KEY')
+    } finally {
+      vi.unstubAllEnvs()
+    }
+
+    vi.stubEnv('OPENAI_API_KEY', 'sk-test')
+    try {
+      const res = await app.inject({ method: 'GET', url: '/api/image-providers' })
+      const openai = res.json().find((item: { id: string }) => item.id === 'openai')
+      expect(openai.available).toBe(true)
+      expect(openai.reason).toBeUndefined()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('usa gpt-image-1-mini por default e aceita OPENAI_IMAGE_MODEL', async () => {
+    process.env.OPENAI_API_KEY = 'sk-test'
+    const originalFetch = globalThis.fetch
+    const models: Array<string | undefined> = []
+    globalThis.fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      models.push((JSON.parse(String(init?.body)) as { model?: string }).model)
+      return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from('png').toString('base64') }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      })
+    }) as typeof fetch
+
+    try {
+      await app.inject({
+        method: 'POST',
+        url: '/api/image-providers/generate',
+        payload: { provider: 'openai', prompt: 'modelo default' }
+      })
+      process.env.OPENAI_IMAGE_MODEL = 'gpt-image-1'
+      await app.inject({
+        method: 'POST',
+        url: '/api/image-providers/generate',
+        payload: { provider: 'openai', prompt: 'modelo sobrescrito' }
+      })
+      expect(models).toEqual(['gpt-image-1-mini', 'gpt-image-1'])
+    } finally {
+      delete process.env.OPENAI_API_KEY
+      delete process.env.OPENAI_IMAGE_MODEL
+      globalThis.fetch = originalFetch
+    }
+  })
+
   it('manual gera SVG como asset', async () => {
     const res = await app.inject({
       method: 'POST',

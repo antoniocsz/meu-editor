@@ -91,6 +91,12 @@ function openAiSize(width?: number, height?: number) {
   return '1024x1024'
 }
 
+/**
+ * Modelo de imagem padrão da OpenAI. `gpt-image-1-mini` custa ~US$ 0,011/imagem contra
+ * ~US$ 0,042 do `gpt-image-1`; o id é sobrescrevível por `OPENAI_IMAGE_MODEL`.
+ */
+const DEFAULT_OPENAI_IMAGE_MODEL = 'gpt-image-1-mini'
+
 async function openAiImage(db: Db, input: ImageGenerateInput): Promise<ImageGenerateResult> {
   const apiKey = process.env.OPENAI_API_KEY
   if (!apiKey) {
@@ -105,7 +111,7 @@ async function openAiImage(db: Db, input: ImageGenerateInput): Promise<ImageGene
         'content-type': 'application/json'
       },
       body: JSON.stringify({
-        model: process.env.OPENAI_IMAGE_MODEL ?? 'gpt-image-1',
+        model: process.env.OPENAI_IMAGE_MODEL ?? DEFAULT_OPENAI_IMAGE_MODEL,
         prompt: input.prompt,
         size: openAiSize(input.width, input.height),
         n: 1

@@ -1,5 +1,7 @@
 import Fastify, { type FastifyError } from 'fastify'
 import multipart from '@fastify/multipart'
+import fs from 'node:fs'
+import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { NotFoundError } from '@saas/contracts'
 import type { Db } from './storage'
@@ -47,6 +49,36 @@ export function isAllowedOrigin(origin: string | undefined): boolean {
   const hostname = hostnameOf(origin)
   return hostname !== null && LOCAL_HOSTS.has(hostname)
 }
+
+/**
+ * Carrega o `.env` mais próximo: diretório atual e pais, sem subir além da raiz do repo
+ * (worktree tem `.git` como arquivo, por isso `existsSync` cobre os dois casos).
+ * `process.loadEnvFile` (Node 22) não sobrescreve variável já presente no ambiente,
+ * então CI e `OPENAI_API_KEY=... pnpm dev` continuam tendo precedência.
+ */
+export function loadEnv(startDir: string = process.cwd()): string | null {
+  let dir = path.resolve(startDir)
+  for (let depth = 0; depth < 8; depth++) {
+    const file = path.join(dir, '.env')
+    if (fs.existsSync(file)) {
+      try {
+        process.loadEnvFile(file)
+        return file
+      } catch {
+        return null
+      }
+    }
+    if (fs.existsSync(path.join(dir, '.git'))) return null
+    const parent = path.dirname(dir)
+    if (parent === dir) return null
+    dir = parent
+  }
+  return null
+}
+
+// Executa no import para valer também em `PORT`, lido pelo bloco principal antes de `buildApp()`.
+// Vitest injeta o próprio ambiente: ler `.env` da máquina tornaria o teste dependente do host.
+if (!process.env.VITEST) loadEnv()
 
 export function buildApp(options: BuildAppOptions = {}) {
   const db = options.db ?? openDb(options.dbPath)

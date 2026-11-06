@@ -30,8 +30,28 @@
 
 ## Segredos e configuração
 
-- Onde vivem (nunca no repositório): [secret manager / env do provedor]
-- Como rotacionar: [procedimento]
+- Onde vivem (nunca no repositório): `.env` na raiz do repositório local (gitignored) ou variável
+  de ambiente do processo em deploy/CI. O `.env.example` versionado documenta as chaves sem valor.
+- Carregamento: a API chama `process.loadEnvFile()` ao subir e procura `.env` no diretório atual e
+  nos pais até a raiz do repo. Variável já exportada no shell tem precedência sobre o arquivo.
+- Como rotacionar: revogar a chave no provedor, gerar outra, atualizar o `.env` local (ou o env do
+  deploy) e reiniciar a API — `tsx watch` recarrega ao salvar, mas o `.env` só é lido no boot.
+
+| Variável | Obrigatória | Default | Função |
+|---|---|---|---|
+| `OPENAI_API_KEY` | não | — | chave da OpenAI; sem ela o provider `openai` fica indisponível |
+| `OPENAI_IMAGE_MODEL` | não | `gpt-image-1-mini` | modelo de imagem (o `gpt-image-1` custa ~4x mais) |
+| `GEMINI_API_KEY` | não | — | Gemini/Imagen — integração pendente, só marca disponibilidade |
+| `COMFYUI_URL` | não | — | ComfyUI local — integração pendente, só marca disponibilidade |
+| `DATA_DIR` | não | `./data` | diretório do SQLite e dos assets |
+| `PORT` | não | `3000` | porta HTTP da API Fastify |
+| `ORCHESTRATOR` | não | — | `mock` desliga o agente e responde localmente |
+
+Regras:
+
+- Nunca commitar chave nem colar valor real em tasks, sessões ou handoffs.
+- `.gitignore` ignora `.env` e `.env.*` e libera apenas `!.env.example`; confira com `git status`
+  antes de commitar.
 
 ## Incidentes
 
