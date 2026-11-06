@@ -315,7 +315,7 @@ export default function VideoPage() {
                 <FieldLabel htmlFor={`clip-${clip.id}-volume`} hint="0 = mudo, 1 = volume original, 2 = dobro.">Volume</FieldLabel>
                 <NumberInput
                   id={`clip-${clip.id}-volume`}
-                  value={clip.volume}
+                  value={clip.volume ?? 1}
                   min={0}
                   max={2}
                   onCommit={(value) => updateClip(clip.id, { volume: value })}

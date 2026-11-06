@@ -1,4 +1,4 @@
-import { NotFoundError } from '@saas/contracts'
+import { NotFoundError, THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH } from '@saas/contracts'
 import type { AgentModel, ThumbnailArtInput, ThumbnailArtResult } from '@saas/contracts'
 import type { Db } from '../../storage'
 import { createAgentRun } from '../orchestration/repository'
@@ -57,8 +57,8 @@ export async function generateThumbnailArt(
     provider: input.provider,
     prompt: visualPrompt,
     contentId,
-    width: input.width ?? 1280,
-    height: input.height ?? 720
+    width: input.width ?? THUMBNAIL_WIDTH,
+    height: input.height ?? THUMBNAIL_HEIGHT
   })
 
   return {

@@ -1,6 +1,11 @@
 import type { FastifyInstance } from 'fastify'
 import { fileTypeFromBuffer } from 'file-type'
-import type { AssetKind, AssetPatch } from '@saas/contracts'
+import {
+  ASSET_KINDS,
+  AssetPatchSchema,
+  type AssetKind,
+  type AssetPatch
+} from '@saas/contracts'
 import type { Db } from '../../storage'
 import { assetFilePath, createAssetStream, removeAssetFile, saveAssetBuffer } from '../../storage'
 import { readAssetMetadata } from './metadata'
@@ -13,8 +18,6 @@ import {
   listAssets,
   updateAsset
 } from './repository'
-
-const KINDS: AssetKind[] = ['image', 'video', 'audio', 'thumbnail', 'document']
 
 const ALLOWED_MIMES = new Set([
   'image/png',
@@ -34,18 +37,6 @@ const ALLOWED_MIMES = new Set([
 ])
 
 const PREVIEWABLE = /^(image|video|audio)\//i
-
-const patchBody = {
-  type: 'object',
-  additionalProperties: false,
-  minProperties: 1,
-  properties: {
-    name: { type: 'string', minLength: 1 },
-    contentId: { type: ['string', 'null'] },
-    kind: { type: 'string', enum: KINDS },
-    tags: { type: 'array', items: { type: 'string' } }
-  }
-}
 
 const listQuerySchema = {
   type: 'object',
@@ -101,7 +92,7 @@ export function registerAssetsRoutes(app: FastifyInstance, db: Db) {
     const buffer = await data.toBuffer()
     const fields = data.fields as Record<string, unknown>
     const rawKind = field(fields, 'kind')
-    if (rawKind && !KINDS.includes(rawKind as AssetKind)) {
+    if (rawKind && !ASSET_KINDS.includes(rawKind as AssetKind)) {
       reply.code(400)
       return { error: `kind inválido: ${rawKind}` }
     }
@@ -155,7 +146,7 @@ export function registerAssetsRoutes(app: FastifyInstance, db: Db) {
 
   app.patch<{ Params: IdParams; Body: AssetPatch }>(
     '/api/assets/:id',
-    { schema: { body: patchBody } },
+    { schema: { body: AssetPatchSchema } },
     async (req) => updateAsset(db, req.params.id, req.body)
   )
 

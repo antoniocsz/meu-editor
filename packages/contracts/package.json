@@ -10,6 +10,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src"
   },
+  "dependencies": {
+    "@sinclair/typebox": "^0.34.52"
+  },
   "devDependencies": {
     "typescript": "^6.0.0"
   }

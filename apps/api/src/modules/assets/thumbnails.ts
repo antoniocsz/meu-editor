@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { NotFoundError } from '@saas/contracts'
+import { NotFoundError, THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH } from '@saas/contracts'
 import type { Thumbnail, ThumbnailConfig, ThumbnailInput } from '@saas/contracts'
 import type { Db } from '../../storage'
 
@@ -63,8 +63,8 @@ export function createThumbnail(db: Db, contentId: string, input: ThumbnailInput
     id,
     contentId,
     input.name ?? 'Thumbnail',
-    input.width ?? 1280,
-    input.height ?? 720,
+    input.width ?? THUMBNAIL_WIDTH,
+    input.height ?? THUMBNAIL_HEIGHT,
     JSON.stringify(input.config ?? {}),
     at,
     at

@@ -1,4 +1,8 @@
-export type AssetKind = 'image' | 'video' | 'audio' | 'thumbnail' | 'document'
+import { Type, type Static } from '@sinclair/typebox'
+
+export const ASSET_KINDS = ['image', 'video', 'audio', 'thumbnail', 'document'] as const
+
+export type AssetKind = (typeof ASSET_KINDS)[number]
 
 export interface Asset {
   id: string
@@ -15,9 +19,14 @@ export interface Asset {
   updatedAt: string
 }
 
-export interface AssetPatch {
-  name?: string
-  contentId?: string | null
-  kind?: AssetKind
-  tags?: string[]
-}
+export const AssetPatchSchema = Type.Object(
+  {
+    name: Type.Optional(Type.String({ minLength: 1 })),
+    contentId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    kind: Type.Optional(Type.Union(ASSET_KINDS.map((kind) => Type.Literal(kind)))),
+    tags: Type.Optional(Type.Array(Type.String()))
+  },
+  { additionalProperties: false, minProperties: 1 }
+)
+
+export type AssetPatch = Static<typeof AssetPatchSchema>
