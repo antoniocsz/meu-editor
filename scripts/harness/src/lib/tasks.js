@@ -30,6 +30,24 @@ export function listTasks(dir) {
 
 export const norm = (p) => p.replace(/\\/g, '/')
 
+/**
+ * Extrai o path de um bullet do `## Escopo`.
+ * Aceita checkbox (`[ ]`/`[x]`), crase (usa o primeiro trecho entre crases —
+ * ignora anotações como `` `a/b.ts` (novo) ``) e, sem crase, corta anotações
+ * entre parênteses e texto que vem depois do path.
+ */
+function parseScopeEntry(value) {
+  let p = String(value ?? '').trim()
+  p = p.replace(/^\[[ xX]\]\s*/, '').trim()
+  const code = p.match(/`([^`]+)`/)
+  if (code) return norm(code[1].trim())
+  p = p.replace(/\s+\([^)]*\)/g, ' ')
+  p = p.split(/\s+/)[0] ?? ''
+  p = p.replace(/^[`'"]+|[`'"]+$/g, '')
+  p = p.replace(/[.,;:]+$/, '')
+  return p ? norm(p) : ''
+}
+
 export function parseTask(filePath) {
   const content = fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '')
   const name = path.basename(filePath)
@@ -61,10 +79,8 @@ export function parseTask(filePath) {
     for (const line of sections[scopeKey]) {
       const bullet = line.trim().match(/^[-*]\s+(.*)$/)
       if (!bullet) continue
-      let p = bullet[1].replace(/^\[[ x]\]\s*/, '').trim()
-      p = p.replace(/^`|`$/g, '')
-      p = p.replace(/['"]/g, '')
-      if (p) scope.push(norm(p))
+      const p = parseScopeEntry(bullet[1])
+      if (p) scope.push(p)
     }
   }
 

@@ -4,7 +4,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { startTask, finishTask, requeueTask, reopenTask } from '../src/lib/pipeline.js'
+import { execFileSync } from 'node:child_process'
+import { startTask, finishTask, requeueTask, reopenTask, ownFilesSince } from '../src/lib/pipeline.js'
+import { tryOpenDb } from '../src/lib/db.js'
 import { queueDir, activeDir, doneDir } from '../src/lib/tasks.js'
 import { tmpdir, write, gitInit } from './helpers.js'
 
@@ -18,6 +20,12 @@ ${extra}
 ## Critério de conclusão:
 - [ ] typecheck
 `
+}
+
+function commitFile(root, rel, content, message) {
+  write(root, rel, content)
+  execFileSync('git', ['add', '--', rel], { cwd: root, stdio: 'ignore' })
+  execFileSync('git', ['commit', '-qm', message], { cwd: root, stdio: 'ignore' })
 }
 
 test('startTask: queue → active e bloqueia conflito de escopo', () => {
@@ -124,4 +132,44 @@ test('finish: commit de arquivo fora do escopo bloqueia (baseline por HEAD)', ()
   assert.equal(res.ok, false)
   assert.match(res.error, /fora do escopo/)
   assert.ok(fs.existsSync(path.join(root, 'context/agents/active/01-foo.md')))
+})
+
+test('ownFilesSince: descarta commits de outras tasks no intervalo', () => {
+  const root = tmpdir()
+  write(root, '.gitignore', '.harness/\n')
+  write(root, 'README.md', 'x')
+  gitInit(root)
+  const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
+
+  commitFile(root, 'outro/arquivo.ts', '// outra task\n', 'feat(task-37): alteração de outra task')
+  commitFile(root, 'packages/modules/foo/src/index.ts', 'export {}\n', 'feat(task-01): foo')
+  commitFile(root, 'ajuste-manual.ts', '// sem task\n', 'docs: ajuste manual')
+
+  assert.deepEqual(ownFilesSince(root, base, '01-foo.md').sort(), [
+    'ajuste-manual.ts',
+    'packages/modules/foo/src/index.ts'
+  ])
+})
+
+test('finishTask: commit de outra task mergeada não reprova a task atual', () => {
+  const root = tmpdir()
+  write(root, '.gitignore', '.harness/\n')
+  write(root, 'README.md', 'x')
+  gitInit(root)
+  write(root, 'context/agents/queue/02-bar.md', taskMd('bar'))
+  assert.equal(startTask(root, '02').ok, true)
+
+  const db = tryOpenDb(root)
+  const started = db
+    .prepare("SELECT message FROM task_events WHERE task_id = ? AND event = 'started' ORDER BY id DESC LIMIT 1")
+    .get('02-bar.md')
+  db.close()
+  assert.match(String(started?.message), /head:[0-9a-f]{7,}/, 'startHead é a premissa do teste')
+
+  commitFile(root, 'outro/arquivo.ts', '// outra task\n', 'feat(task-37): alteração de outra task')
+  commitFile(root, 'packages/modules/bar/src/index.ts', 'export {}\n', 'feat(task-02): bar')
+
+  const res = finishTask(root, '02')
+  assert.equal(res.ok, true, res.error)
+  assert.ok(fs.existsSync(path.join(doneDir(root), '02-bar.md')))
 })

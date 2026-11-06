@@ -10,7 +10,7 @@ import {
   listWorktrees,
   pruneWorktrees
 } from '../src/lib/worktree.js'
-import { tmpdir } from './helpers.js'
+import { tmpdir, write } from './helpers.js'
 import { execFileSync } from 'node:child_process'
 
 const TASK = `# Task: Ajustar main
@@ -38,6 +38,31 @@ async function makeProject() {
   fs.writeFileSync(path.join(root, 'tasks', 'queue', '01-ajustar-main.md'), TASK)
   startTask(root, '01')
   return root
+}
+
+function scopedTask(title, paths) {
+  return `# Task: ${title}
+## Agente: \`coordinator\`
+## Módulo: —
+## Feature: —
+## Escopo (arquivos que esta task vai tocar):
+${paths.map((p) => `- \`${p}\``).join('\n')}
+## Depende de: [ ] —
+## Contexto para ler: —
+## Skills a carregar: —
+## O que já existe: —
+## O que criar:
+- mudança em ${paths.join(', ')}
+## Especificação: —
+## Critério de conclusão:
+- [ ] ok
+## Complexidade: baixa
+`
+}
+
+function commitAll(root, message) {
+  execFileSync('git', ['add', '-A'], { cwd: root, stdio: 'ignore' })
+  execFileSync('git', ['commit', '-qm', message], { cwd: root, stdio: 'ignore' })
 }
 
 test('worktree: start cria árvore e branch; finish mergeia, conclui e limpa', async () => {
@@ -95,4 +120,63 @@ test('worktree: arquivo fora do escopo bloqueia o merge', async () => {
   assert.ok(!fs.existsSync(path.join(root, 'fora-do-escopo.js')), 'não deveria mergear')
   assert.ok(fs.existsSync(path.join(root, 'tasks/active/01-ajustar-main.md')), 'task deve seguir ativa')
   assert.ok(fs.existsSync(started.dir), 'worktree deve ser preservada')
+})
+
+test('worktree: segunda task do lote finaliza com a base já avançada', async () => {
+  const root = path.join(tmpdir(), 'worktree-lote')
+  await init([root, '--profile', 'script', '--git'])
+  write(root, 'src/a.js', '// a\n')
+  write(root, 'src/b.js', '// b\n')
+  commitAll(root, 'chore: arquivos das tasks')
+
+  fs.mkdirSync(path.join(root, 'tasks', 'queue'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'tasks', 'queue', '01-primeira.md'), scopedTask('Primeira', ['src/a.js']))
+  fs.writeFileSync(path.join(root, 'tasks', 'queue', '02-segunda.md'), scopedTask('Segunda', ['src/b.js']))
+  assert.equal(startTask(root, '01').ok, true)
+  assert.equal(startTask(root, '02').ok, true)
+
+  const w1 = startWorktree(root, '01')
+  const w2 = startWorktree(root, '02')
+
+  fs.appendFileSync(path.join(w1.dir, 'src', 'a.js'), '// feito na primeira\n')
+  finishWorktree(root, '01', { skipGates: true, handoff: 'primeira' })
+
+  fs.appendFileSync(path.join(w2.dir, 'src', 'b.js'), '// feito na segunda\n')
+  const res = finishWorktree(root, '02', { skipGates: true, handoff: 'segunda' })
+  assert.equal(res.finished.ok, true)
+  assert.ok(!fs.existsSync(w2.dir), 'worktree da segunda deveria ser removida')
+})
+
+test('worktree: finish limpa mesmo com node_modules e arquivo gerado', async () => {
+  const root = path.join(tmpdir(), 'worktree-limpeza')
+  await init([root, '--profile', 'script', '--git'])
+
+  // Gate de merge que suja a worktree depois do commit automático — como um
+  // build que reescreve next-env.d.ts.
+  write(root, 'scripts/sujar.js', "import fs from 'node:fs'\nfs.appendFileSync('src/main.js', '// gerado\\n')\n")
+  const pkgPath = path.join(root, 'package.json')
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
+  pkg.scripts.sujar = 'node ./scripts/sujar.js'
+  fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n')
+  const cfgPath = path.join(root, 'harness.json')
+  const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'))
+  cfg.gates = { ...(cfg.gates ?? {}), finish: [], merge: ['sujar'] }
+  fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n')
+  commitAll(root, 'chore: gate que suja a worktree')
+
+  fs.mkdirSync(path.join(root, 'tasks', 'queue'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'tasks', 'queue', '01-limpar.md'), scopedTask('Limpar', ['src/main.js']))
+  assert.equal(startTask(root, '01').ok, true)
+
+  const started = startWorktree(root, '01')
+  fs.appendFileSync(path.join(started.dir, 'src', 'main.js'), '// tarefa\n')
+  fs.mkdirSync(path.join(started.dir, 'node_modules', 'pacote'), { recursive: true })
+  fs.writeFileSync(path.join(started.dir, 'node_modules', 'pacote', 'index.js'), 'x\n')
+
+  const res = finishWorktree(root, '01')
+  assert.equal(res.finished.ok, true)
+  assert.ok(!fs.existsSync(started.dir), 'worktree deveria ter sido removida')
+  assert.equal(listWorktrees(root).length, 0)
+  const branches = execFileSync('git', ['branch', '--list', 'task/01-*'], { cwd: root, encoding: 'utf8' })
+  assert.equal(branches.trim(), '', 'branch órfã deveria ser removida')
 })

@@ -11,6 +11,13 @@
   `<details id="contexto-marketing">` recolhido, com `create-wizard.tsx` reduzido a três forms
   independentes (marca → produto → campanha) e `onboarding.tsx` virou uma linha de dica
   descartável.
+- Feito: harness em lotes paralelos (task 39) — parser de `## Escopo` passa a extrair o
+  path do primeiro trecho entre crases (`` `a/b.ts` (novo) `` → `a/b.ts`) e, sem crase,
+  corta anotação/texto após o path; `worktree finish` valida o escopo contra o
+  `merge-base` (base móvel não acusa mais arquivos da task anterior do lote) e limpa a
+  worktree com fallback `--force` → remoção manual → `git worktree prune`; o `finish` da
+  task no repo principal ignora commits de outras tasks (`task-<n>`) no intervalo
+  `startHead..HEAD`.
 - Pendências: nenhuma.
 - Decisões:
   - `runMigrations` desliga `PRAGMA foreign_keys` antes do `BEGIN` e restaura ao final de cada
@@ -22,3 +29,7 @@
     lista e o vínculo é atribuído na própria edição, fora da home.
   - Confirmações de exclusão de marca/produto/campanha descrevem o SET NULL ("ficam sem
     marca/produto/campanha", "as edições não são apagadas") em vez de prometer cascata.
+  - Harness: commit de outra task é reconhecido pelo `task-<n>` no assunto do squash merge;
+    commits sem número (ajuste manual) continuam contando no escopo.
+  - Harness: a limpeza da worktree só força remoção depois do merge confirmado — gate que
+    falha preserva a worktree para inspeção (sem mudança em `--keep`/`--skip-gates`).

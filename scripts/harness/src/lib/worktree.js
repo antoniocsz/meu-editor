@@ -148,6 +148,28 @@ export function finishWorktree(root, arg, opts = {}) {
   return withLock(root, () => finishWorktreeUnlocked(root, arg, opts))
 }
 
+/**
+ * Remove a worktree depois do merge confirmado. `git worktree remove` recusa
+ * árvores sujas (arquivo gerado por build depois do commit automático), então
+ * tenta `--force` e, se o diretório persistir, remove à mão + `worktree prune`.
+ */
+function removeWorktreeDir(root, wt) {
+  try {
+    git(root, ['worktree', 'remove', wt])
+    return
+  } catch {}
+  try {
+    git(root, ['worktree', 'remove', '--force', wt])
+    if (!fs.existsSync(wt)) return
+  } catch {}
+  if (fs.existsSync(wt)) {
+    fs.rmSync(wt, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+    try {
+      git(root, ['worktree', 'prune'])
+    } catch {}
+  }
+}
+
 function finishWorktreeUnlocked(root, arg, opts = {}) {
   if (!isGitRepo(root)) throw new Error('worktree exige repositório git')
 
@@ -175,15 +197,21 @@ function finishWorktreeUnlocked(root, arg, opts = {}) {
   const base = entry.base
 
   // Valida o escopo da worktree ANTES de rebase/merge (commit local não pode
-  // esconder arquivos fora do ## Escopo).
+  // esconder arquivos fora do ## Escopo). A comparação é contra o merge-base:
+  // `base` é móvel e pode ter avançado com o merge de outra task do mesmo lote,
+  // o que faria o diff "remover" arquivos alheios e bloquear o merge.
   const activePath = path.join(activeDir(root), entry.task)
   let taskMeta = null
   try {
     taskMeta = parseTask(activePath)
   } catch {}
   if (taskMeta) {
+    let scopeBase = base
+    try {
+      scopeBase = git(wt, ['merge-base', base, 'HEAD']).trim() || base
+    } catch {}
     const taskBaseline = parseBaseline(taskMeta)
-    const out = outOfScopeFromFiles(diffNames(wt, base, 'HEAD'), taskBaseline, [
+    const out = outOfScopeFromFiles(diffNames(wt, scopeBase, 'HEAD'), taskBaseline, [
       ...taskMeta.scope,
       'context/',
       'tasks/',
@@ -255,7 +283,7 @@ function finishWorktreeUnlocked(root, arg, opts = {}) {
   }
 
   if (!opts.keep) {
-    git(root, ['worktree', 'remove', wt])
+    removeWorktreeDir(root, wt)
     try {
       git(root, ['branch', '-D', entry.branch])
     } catch {}

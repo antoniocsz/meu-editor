@@ -62,6 +62,32 @@ test('parseTask: escopo vazio quando não há bullet', () => {
   assert.deepEqual(t.scope, [])
 })
 
+test('parseTask: escopo resolve o path mesmo com anotação no bullet', () => {
+  const root = tmpdir()
+  const f = write(
+    root,
+    'tasks/queue/01-escopo.md',
+    `# Task: Foo
+## Escopo (arquivos que esta task vai tocar):
+- \`a/b.ts\` (novo)
+- [x] \`c/d.ts\` (alterado)
+- \`packages/modules/foo/src/index.ts\` — extraído de outro módulo
+- e/f.ts (novo)
+- g/h.ts — sem crase
+- \`apps/web/src/app/(studio)/contents/\`
+`
+  )
+  const t = parseTask(f)
+  assert.deepEqual(t.scope, [
+    'a/b.ts',
+    'c/d.ts',
+    'packages/modules/foo/src/index.ts',
+    'e/f.ts',
+    'g/h.ts',
+    'apps/web/src/app/(studio)/contents/'
+  ])
+})
+
 test('pathsOverlap: exato, aninhado, disjunto e backslash', () => {
   assert.equal(pathsOverlap('src/a.ts', 'src/a.ts'), true)
   assert.equal(pathsOverlap('packages/modules/foo', 'packages/modules/foo/src/index.ts'), true)

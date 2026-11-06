@@ -1,7 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { queueDir, activeDir, doneDir, listTasks, parseTask, findConflicts, moveTask, resolveTaskName, pipelineRoot, norm } from './tasks.js'
-import { captureBaseline, isGitRepo, modifiedFiles, diffNames, outOfScopeFromFiles, headSha } from './git.js'
+import { captureBaseline, isGitRepo, modifiedFiles, outOfScopeFromFiles, headSha } from './git.js'
 import { tryOpenDb, upsertTask, logEvent, taskFromMarkdown, recordInteraction } from './db.js'
 import { resolveConfig } from './config.js'
 import { runGates, firstFailure } from './gates.js'
@@ -115,6 +116,50 @@ export function finishTask(root, arg, opts = {}) {
   return withLock(root, () => finishTaskUnlocked(root, arg, opts))
 }
 
+function gitLog(root, args) {
+  return execFileSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe']
+  })
+}
+
+/**
+ * Arquivos tocados por commits do próprio intervalo `from..HEAD`, ignorando
+ * commits de OUTRAS tasks — o squash merge do worktree deixa `task-<n>` no
+ * assunto, então commits de tasks alheias não podem reprovar esta task.
+ * Commits sem número de task (ajuste manual) continuam contando.
+ */
+export function ownFilesSince(root, from, taskName) {
+  if (!from) return []
+  const current = String(taskName ?? '').match(/^(\d+)-/)?.[1] ?? null
+  let log
+  try {
+    log = gitLog(root, [
+      '-c',
+      'core.quotePath=false',
+      'log',
+      '--name-only',
+      '--format=%x01%H%x02%s',
+      `${from}..HEAD`
+    ])
+  } catch {
+    return []
+  }
+  const files = []
+  for (const block of log.split('\x01').filter(Boolean)) {
+    const [header, ...names] = block.split('\n')
+    const subject = header.split('\x02')[1] ?? ''
+    const other = subject.match(/\btask-(\d+)\b/i)?.[1]
+    if (current && other && Number(other) !== Number(current)) continue
+    for (const name of names) {
+      const file = name.trim()
+      if (file) files.push(norm(file))
+    }
+  }
+  return [...new Set(files)]
+}
+
 function finishTaskUnlocked(root, arg, opts = {}) {
   const aDir = activeDir(root)
   const dDir = doneDir(root)
@@ -157,9 +202,7 @@ function finishTaskUnlocked(root, arg, opts = {}) {
       '.worktrees/',
       '.tmp/'
     ]
-    const changed = [
-      ...new Set([...modifiedFiles(root), ...(startHead ? diffNames(root, startHead, 'HEAD') : [])])
-    ]
+    const changed = [...new Set([...modifiedFiles(root), ...ownFilesSince(root, startHead, name)])]
     const out = outOfScopeFromFiles(changed, baseline, allowedScopes)
     if (out.length > 0) {
       const db = tryOpenDb(root)
