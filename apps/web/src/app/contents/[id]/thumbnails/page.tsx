@@ -21,6 +21,7 @@ import { ThumbnailCanvas } from '@/components/canvas/thumbnail-canvas'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Field, FieldAction } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -206,32 +207,36 @@ export default function ThumbnailsPage() {
             O agente <code>art-director</code> escreve o prompt visual e o provider gera a imagem de
             fundo. Depois ajuste título/subtítulo e salve a variação.
           </p>
-          <form className="flex flex-wrap items-end gap-2" onSubmit={generateArt}>
-            <div className="min-w-48 flex-1 space-y-1">
-              <FieldLabel
-                htmlFor="art-idea"
-                hint="Briefing opcional: clima, cores, elemento principal. Sem ele, o agente usa o título do conteúdo."
-              >
-                Ideia / briefing
-              </FieldLabel>
+          <form
+            className="grid gap-3 md:grid-cols-[minmax(0,1fr)_13rem_9.5rem_auto]"
+            onSubmit={generateArt}
+          >
+            <Field
+              htmlFor="art-idea"
+              label="Ideia / briefing"
+              hint="Briefing opcional: clima, cores, elemento principal. Sem ele, o agente usa o título do conteúdo."
+            >
               <Input
                 id="art-idea"
                 value={idea}
                 onChange={(event) => setIdea(event.target.value)}
                 placeholder="Ex.: fundo escuro, personagem à direita"
               />
-            </div>
-            <div className="w-full space-y-1 sm:w-52">
-              <FieldLabel hint="manual gera SVG local; OpenAI exige OPENAI_API_KEY configurada.">
-                Provider
-              </FieldLabel>
+            </Field>
+            <Field
+              htmlFor="art-provider"
+              label="Provider"
+              hint="manual gera SVG local; OpenAI exige OPENAI_API_KEY configurada."
+            >
               <Select
                 value={provider}
                 onValueChange={(value) => value && setProvider(value as ImageProviderId)}
                 items={providers.map((item) => ({ value: item.id, label: item.name }))}
               >
-                <SelectTrigger aria-label="Provider de imagem">
-                  <SelectValue />
+                <SelectTrigger id="art-provider" className="w-full min-w-0">
+                  {/* O trigger força flex no value e anula o line-clamp;
+                      block! devolve o truncamento com reticências. */}
+                  <SelectValue className="block! min-w-0 truncate" />
                 </SelectTrigger>
                 <SelectContent>
                   {providers.map((item) => (
@@ -242,16 +247,19 @@ export default function ThumbnailsPage() {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="w-full space-y-1 sm:w-44">
-              <FieldLabel hint="Modelo do agente que escreve o prompt visual.">Modelo</FieldLabel>
+            </Field>
+            <Field
+              htmlFor="art-model"
+              label="Modelo"
+              hint="Modelo do agente que escreve o prompt visual."
+            >
               <Select
                 value={model}
                 onValueChange={(value) => value && setModel(value as AgentModel)}
                 items={Object.keys(AGENT_MODELS).map((item) => ({ value: item, label: item }))}
               >
-                <SelectTrigger aria-label="Modelo do agente">
-                  <SelectValue />
+                <SelectTrigger id="art-model" className="w-full min-w-0">
+                  <SelectValue className="block! min-w-0 truncate" />
                 </SelectTrigger>
                 <SelectContent>
                   {Object.keys(AGENT_MODELS).map((item) => (
@@ -261,15 +269,17 @@ export default function ThumbnailsPage() {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <Button type="submit" disabled={generatingArt}>
-              {generatingArt ? (
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Sparkles className="size-4" aria-hidden="true" />
-              )}
-              {generatingArt ? 'Gerando arte…' : 'Gerar arte'}
-            </Button>
+            </Field>
+            <FieldAction>
+              <Button type="submit" disabled={generatingArt}>
+                {generatingArt ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Sparkles className="size-4" aria-hidden="true" />
+                )}
+                {generatingArt ? 'Gerando arte…' : 'Gerar arte'}
+              </Button>
+            </FieldAction>
           </form>
 
           {artPrompt ? (
