@@ -3,7 +3,7 @@
 import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Loader2, Sparkles } from 'lucide-react'
-import { AGENT_MODELS } from '@saas/contracts'
+import { AGENT_MODELS, THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH } from '@saas/contracts'
 import type {
   AgentModel,
   Asset,
@@ -131,8 +131,8 @@ export default function ThumbnailsPage() {
       const payload: ThumbnailArtInput = {
         provider,
         model,
-        width: 1280,
-        height: 720
+        width: THUMBNAIL_WIDTH,
+        height: THUMBNAIL_HEIGHT
       }
       if (idea.trim()) payload.idea = idea.trim()
 
@@ -169,7 +169,9 @@ export default function ThumbnailsPage() {
       <header className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Thumbnail</h1>
-          <p className="text-sm text-muted-foreground">Editor 1280×720 · export PNG</p>
+          <p className="text-sm text-muted-foreground">
+            Editor {THUMBNAIL_WIDTH}×{THUMBNAIL_HEIGHT} · export PNG
+          </p>
         </div>
         <Badge variant="outline">{thumbnails.length} variações</Badge>
       </header>
