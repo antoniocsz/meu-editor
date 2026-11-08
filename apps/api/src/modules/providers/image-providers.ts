@@ -23,6 +23,13 @@ export function listProviders(): ImageProviderInfo[] {
       reason: process.env.OPENAI_API_KEY ? undefined : 'defina OPENAI_API_KEY'
     },
     {
+      id: 'openrouter',
+      name: 'OpenRouter Images',
+      available: Boolean(process.env.OPENROUTER_API_KEY),
+      reason: process.env.OPENROUTER_API_KEY ? undefined : 'defina OPENROUTER_API_KEY',
+      model: process.env.OPENROUTER_IMAGE_MODEL ?? DEFAULT_OPENROUTER_IMAGE_MODEL
+    },
+    {
       id: 'gemini',
       name: 'Gemini / Imagen',
       available: Boolean(process.env.GEMINI_API_KEY),
@@ -156,6 +163,108 @@ async function openAiImage(db: Db, input: ImageGenerateInput): Promise<ImageGene
   }
 }
 
+/**
+ * Modelo de imagem padrão da OpenRouter: `openai/gpt-image-2` (~US$ 0,006–0,0135/imagem no
+ * comparativo oficial), sobrescrevível por `OPENROUTER_IMAGE_MODEL`.
+ */
+const DEFAULT_OPENROUTER_IMAGE_MODEL = 'openai/gpt-image-2'
+
+/** Proporções aceitas pelo parâmetro `aspect_ratio` da OpenRouter. */
+const ASPECT_RATIOS = [
+  { ratio: 21 / 9, label: '21:9' },
+  { ratio: 16 / 9, label: '16:9' },
+  { ratio: 3 / 2, label: '3:2' },
+  { ratio: 4 / 3, label: '4:3' },
+  { ratio: 1, label: '1:1' },
+  { ratio: 3 / 4, label: '3:4' },
+  { ratio: 2 / 3, label: '2:3' },
+  { ratio: 9 / 16, label: '9:16' }
+] as const
+
+/** Deriva o `aspect_ratio` pela proporção mais próxima (distância em escala logarítmica). */
+function openRouterAspectRatio(width?: number, height?: number): string {
+  if (!width || !height) return '1:1'
+  const target = Math.log(width / height)
+  return ASPECT_RATIOS.reduce((best, item) =>
+    Math.abs(Math.log(item.ratio) - target) < Math.abs(Math.log(best.ratio) - target) ? item : best
+  ).label
+}
+
+const IMAGE_EXTENSIONS: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp'
+}
+
+function imageExtension(mime: string): string {
+  return IMAGE_EXTENSIONS[mime] ?? 'png'
+}
+
+/** Resposta da OpenRouter; `usage.cost` fica disponível para a telemetria de custos. */
+interface OpenRouterImageResponse {
+  data?: Array<{ b64_json?: string; media_type?: string }>
+  usage?: { cost?: number }
+}
+
+async function openRouterImage(db: Db, input: ImageGenerateInput): Promise<ImageGenerateResult> {
+  const apiKey = process.env.OPENROUTER_API_KEY
+  if (!apiKey) {
+    return { provider: 'openrouter', status: 'unsupported', message: 'defina OPENROUTER_API_KEY' }
+  }
+
+  try {
+    const response = await fetch('https://openrouter.ai/api/v1/images', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${apiKey}`,
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: process.env.OPENROUTER_IMAGE_MODEL ?? DEFAULT_OPENROUTER_IMAGE_MODEL,
+        prompt: input.prompt,
+        aspect_ratio: openRouterAspectRatio(input.width, input.height)
+      }),
+      signal: AbortSignal.timeout(120_000)
+    })
+
+    if (!response.ok) {
+      const detail = (await response.text()).slice(0, 240)
+      return {
+        provider: 'openrouter',
+        status: 'error',
+        message: `OpenRouter respondeu ${response.status}: ${detail}`
+      }
+    }
+
+    const body = (await response.json()) as OpenRouterImageResponse
+    const image = body.data?.[0]
+    if (!image?.b64_json) {
+      return { provider: 'openrouter', status: 'error', message: 'OpenRouter não retornou b64_json' }
+    }
+
+    const mime = image.media_type ?? 'image/png'
+    return {
+      provider: 'openrouter',
+      status: 'done',
+      ...saveGenerated(
+        db,
+        input,
+        Buffer.from(image.b64_json, 'base64'),
+        mime,
+        imageExtension(mime),
+        input.prompt,
+        ['generated', 'openrouter']
+      )
+    }
+  } catch (error) {
+    return {
+      provider: 'openrouter',
+      status: 'error',
+      message: error instanceof Error ? error.message : String(error)
+    }
+  }
+}
+
 export async function generateImage(db: Db, input: ImageGenerateInput): Promise<ImageGenerateResult> {
   const provider = listProviders().find((item) => item.id === input.provider)
   if (!provider) {
@@ -189,6 +298,7 @@ export async function generateImage(db: Db, input: ImageGenerateInput): Promise<
   }
 
   if (input.provider === 'openai') return openAiImage(db, input)
+  if (input.provider === 'openrouter') return openRouterImage(db, input)
 
   return {
     provider: input.provider,

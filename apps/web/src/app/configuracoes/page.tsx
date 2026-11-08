@@ -27,6 +27,7 @@ const MODEL_ROLE: Record<AgentModel, string> = {
 const IMPLEMENTED: Record<ImageProviderId, boolean> = {
   manual: true,
   openai: true,
+  openrouter: true,
   gemini: false,
   comfyui: false
 }
@@ -34,6 +35,7 @@ const IMPLEMENTED: Record<ImageProviderId, boolean> = {
 const PROVIDER_ENV: Record<ImageProviderId, string | null> = {
   manual: null,
   openai: 'OPENAI_API_KEY',
+  openrouter: 'OPENROUTER_API_KEY',
   gemini: 'GEMINI_API_KEY',
   comfyui: 'COMFYUI_URL'
 }
@@ -41,6 +43,7 @@ const PROVIDER_ENV: Record<ImageProviderId, string | null> = {
 const PROVIDER_NOTE: Record<ImageProviderId, string> = {
   manual: 'Gera um SVG local a partir do prompt — não exige chave.',
   openai: 'Geração real via gpt-image-1; exige a chave no servidor.',
+  openrouter: 'Geração real via OpenRouter, com o modelo escolhido no servidor; exige a chave.',
   gemini: 'Contrato previsto para GEMINI_API_KEY; a geração ainda não foi implementada.',
   comfyui: 'Contrato previsto para COMFYUI_URL; a geração ainda não foi implementada.'
 }
@@ -48,7 +51,7 @@ const PROVIDER_NOTE: Record<ImageProviderId, string> = {
 function ProvidersSkeleton() {
   return (
     <div className="space-y-2" aria-hidden="true">
-      {Array.from({ length: 4 }).map((_, index) => (
+      {Array.from({ length: 5 }).map((_, index) => (
         <div key={index} className="h-16 animate-pulse rounded-md bg-muted/60" />
       ))}
     </div>
@@ -158,6 +161,14 @@ export default function SettingsPage() {
                         <p className="text-xs text-muted-foreground">
                           Variável:{' '}
                           <code className="rounded bg-muted px-1 py-0.5 font-mono">{env}</code>
+                        </p>
+                      ) : null}
+                      {provider.model ? (
+                        <p className="text-xs text-muted-foreground">
+                          Modelo:{' '}
+                          <code className="rounded bg-muted px-1 py-0.5 font-mono">
+                            {provider.model}
+                          </code>
                         </p>
                       ) : null}
                       {implemented && !provider.available ? (

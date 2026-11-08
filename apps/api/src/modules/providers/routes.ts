@@ -8,7 +8,7 @@ const generateBody = {
   required: ['provider', 'prompt'],
   additionalProperties: false,
   properties: {
-    provider: { type: 'string', enum: ['manual', 'openai', 'gemini', 'comfyui'] },
+    provider: { type: 'string', enum: ['manual', 'openai', 'openrouter', 'gemini', 'comfyui'] },
     prompt: { type: 'string', minLength: 1 },
     contentId: { type: ['string', 'null'] },
     width: { type: 'integer', minimum: 64, maximum: 4096 },

@@ -41,6 +41,8 @@
 |---|---|---|---|
 | `OPENAI_API_KEY` | não | — | chave da OpenAI; sem ela o provider `openai` fica indisponível |
 | `OPENAI_IMAGE_MODEL` | não | `gpt-image-1-mini` | modelo de imagem (o `gpt-image-1` custa ~4x mais) |
+| `OPENROUTER_API_KEY` | não | — | chave da OpenRouter; sem ela o provider `openrouter` fica indisponível |
+| `OPENROUTER_IMAGE_MODEL` | não | `openai/gpt-image-2` | modelo de imagem (~US$ 0,006–0,0135/imagem no comparativo oficial) |
 | `GEMINI_API_KEY` | não | — | Gemini/Imagen — integração pendente, só marca disponibilidade |
 | `COMFYUI_URL` | não | — | ComfyUI local — integração pendente, só marca disponibilidade |
 | `DATA_DIR` | não | `./data` | diretório do SQLite e dos assets |

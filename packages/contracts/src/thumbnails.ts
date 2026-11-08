@@ -49,6 +49,7 @@ export type ThumbnailInput = Static<typeof ThumbnailInputSchema>
 const IMAGE_PROVIDER_IDS = [
   'manual',
   'openai',
+  'openrouter',
   'gemini',
   'comfyui'
 ] as const satisfies readonly ImageProviderId[]
