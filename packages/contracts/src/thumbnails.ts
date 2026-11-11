@@ -80,5 +80,7 @@ export interface ThumbnailArtResult {
   /** Prompt visual produzido pelo agente. */
   prompt?: string
   runId?: string
+  /** Custo da imagem em USD, quando o provider informa. */
+  costUsd?: number
   message?: string
 }

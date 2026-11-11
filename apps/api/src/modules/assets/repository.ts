@@ -22,6 +22,7 @@ type AssetRow = {
   width: number | null
   height: number | null
   duration_seconds: number | null
+  cost_usd: number | null
   tags_json: string
   file_name: string
   created_at: string
@@ -38,6 +39,7 @@ const assetFrom = (row: AssetRow): Asset => ({
   width: row.width,
   height: row.height,
   durationSeconds: row.duration_seconds,
+  costUsd: row.cost_usd,
   tags: parseTags(row.tags_json),
   createdAt: row.created_at,
   updatedAt: row.updated_at
@@ -109,6 +111,7 @@ export function createAsset(
     width?: number | null
     height?: number | null
     durationSeconds?: number | null
+    costUsd?: number | null
     tags?: string[]
     fileName: string
   }
@@ -117,8 +120,8 @@ export function createAsset(
   const id = randomUUID()
   const at = now()
   db.prepare(
-    `INSERT INTO assets (id, content_id, name, kind, mime, size, width, height, duration_seconds, tags_json, file_name, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    `INSERT INTO assets (id, content_id, name, kind, mime, size, width, height, duration_seconds, cost_usd, tags_json, file_name, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
   ).run(
     id,
     input.contentId ?? null,
@@ -129,6 +132,7 @@ export function createAsset(
     input.width ?? null,
     input.height ?? null,
     input.durationSeconds ?? null,
+    input.costUsd ?? null,
     JSON.stringify(input.tags ?? []),
     input.fileName,
     at,

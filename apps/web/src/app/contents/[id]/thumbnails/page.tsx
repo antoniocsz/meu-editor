@@ -37,6 +37,12 @@ const DEFAULT_CONFIG: ThumbnailConfig = {
   overlay: 0.25
 }
 
+/** Trecho ` (US$ 0,013)` da mensagem de sucesso; vazio quando o provider não informa custo. */
+function costNote(costUsd: number | undefined) {
+  if (costUsd === undefined || !Number.isFinite(costUsd)) return ''
+  return ` (US$ ${costUsd.toFixed(3).replace('.', ',')})`
+}
+
 export default function ThumbnailsPage() {
   const params = useParams<{ id: string }>()
   const contentId = params.id
@@ -146,7 +152,9 @@ export default function ThumbnailsPage() {
         setConfig((current) => ({ ...current, backgroundAssetId: assetId }))
         setArtPrompt(result.prompt ?? null)
         setIdea('')
-        setMessage('Arte gerada e aplicada como fundo. Ajuste o texto e salve a variação.')
+        setMessage(
+          `Arte gerada e aplicada como fundo${costNote(result.costUsd)}. Ajuste o texto e salve a variação.`
+        )
         await load()
       } else {
         setError(result.message ?? 'não foi possível gerar a arte')

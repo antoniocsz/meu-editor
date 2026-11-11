@@ -216,6 +216,100 @@ describe('image providers api', () => {
       expect(file.statusCode).toBe(200)
       expect(file.headers['content-type']).toContain('image/webp')
       expect(file.rawPayload.equals(webp)).toBe(true)
+
+      expect(res.json().costUsd).toBe(0.006)
+      const asset = await app.inject({ method: 'GET', url: `/api/assets/${assetId}` })
+      expect(asset.json().costUsd).toBe(0.006)
+    } finally {
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('openrouter não inventa custo quando a API não devolve usage.cost', async () => {
+    vi.stubEnv('OPENROUTER_API_KEY', 'or-test')
+    const usages: Array<Record<string, unknown>> = [{}, { cost: -1 }]
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        const usage = usages.shift()
+        return new Response(
+          JSON.stringify({
+            data: [{ b64_json: Buffer.from('png').toString('base64') }],
+            usage
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      })
+    )
+
+    try {
+      for (const prompt of ['sem usage', 'custo negativo']) {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/image-providers/generate',
+          payload: { provider: 'openrouter', prompt }
+        })
+        expect(res.statusCode).toBe(201)
+        expect(res.json().costUsd).toBeUndefined()
+
+        const asset = await app.inject({ method: 'GET', url: `/api/assets/${res.json().assetId}` })
+        expect(asset.json().costUsd).toBeNull()
+      }
+    } finally {
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('arte de thumbnail usa nome legível e devolve o custo', async () => {
+    vi.stubEnv('ORCHESTRATOR', 'mock')
+    vi.stubEnv('OPENROUTER_API_KEY', 'or-test')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: [{ b64_json: Buffer.from('png').toString('base64') }],
+              usage: { cost: 0.013 }
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+      )
+    )
+
+    try {
+      const brand = await app.inject({ method: 'POST', url: '/api/brands', payload: { name: 'M' } })
+      const product = await app.inject({
+        method: 'POST',
+        url: '/api/products',
+        payload: { brandId: brand.json().id, name: 'P' }
+      })
+      const campaign = await app.inject({
+        method: 'POST',
+        url: '/api/campaigns',
+        payload: { productId: product.json().id, name: 'C' }
+      })
+      const content = await app.inject({
+        method: 'POST',
+        url: '/api/contents',
+        payload: { campaignId: campaign.json().id, title: 'Vídeo de lançamento', format: 'video' }
+      })
+
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/contents/${content.json().id}/thumbnails/art`,
+        payload: { provider: 'openrouter', width: 1280, height: 720 }
+      })
+      expect(res.statusCode).toBe(201)
+      const body = res.json() as { status: string; assetId: string; costUsd?: number }
+      expect(body.status).toBe('done')
+      expect(body.costUsd).toBe(0.013)
+
+      const asset = await app.inject({ method: 'GET', url: `/api/assets/${body.assetId}` })
+      expect(asset.json().name).toBe('Arte — Vídeo de lançamento')
+      expect(asset.json().costUsd).toBe(0.013)
     } finally {
       vi.unstubAllGlobals()
       vi.unstubAllEnvs()

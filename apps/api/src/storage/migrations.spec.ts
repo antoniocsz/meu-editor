@@ -23,6 +23,14 @@ const notNull = (db: DatabaseSync, table: string, column: string) => {
   return rows.find((row) => row.name === column)?.notnull
 }
 
+const columnType = (db: DatabaseSync, table: string, column: string) => {
+  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{
+    name: string
+    type: string
+  }>
+  return rows.find((row) => row.name === column)?.type
+}
+
 const onDelete = (db: DatabaseSync, table: string, column: string) => {
   const rows = db.prepare(`PRAGMA foreign_key_list(${table})`).all() as Array<{
     from: string
@@ -66,25 +74,25 @@ function populatedV1() {
 }
 
 describe('migrações', () => {
-  it('aplica as versões 1 e 2 e não reaplica em um banco já migrado', () => {
+  it('aplica as versões 1, 2 e 3 e não reaplica em um banco já migrado', () => {
     const db = openDb(':memory:')
-    expect(versions(db)).toEqual([1, 2])
+    expect(versions(db)).toEqual([1, 2, 3])
     expect(runMigrations(db)).toBe(0)
-    expect(versions(db)).toEqual([1, 2])
+    expect(versions(db)).toEqual([1, 2, 3])
     expect(foreignKeys(db)).toBe(1)
   })
 
   it('registra as versões em banco legado que já tinha as tabelas', () => {
     const db = new DatabaseSync(':memory:')
     db.exec('CREATE TABLE brands (id TEXT PRIMARY KEY, name TEXT NOT NULL)')
-    expect(runMigrations(db)).toBe(2)
-    expect(versions(db)).toEqual([1, 2])
+    expect(runMigrations(db)).toBe(3)
+    expect(versions(db)).toEqual([1, 2, 3])
   })
 
   it('faz rollback e não registra versão quando uma migração falha', () => {
     const db = openDb(':memory:')
     const failing: Migration = {
-      version: 3,
+      version: 4,
       name: 'falha-proposital',
       up: (database) => {
         database.exec('CREATE TABLE tmp_migration (id TEXT)')
@@ -93,18 +101,62 @@ describe('migrações', () => {
     }
 
     expect(() => runMigrations(db, [...MIGRATIONS, failing])).toThrow('boom')
-    expect(versions(db)).toEqual([1, 2])
+    expect(versions(db)).toEqual([1, 2, 3])
     expect(foreignKeys(db)).toBe(1)
     expect(
       db.prepare("SELECT name FROM sqlite_master WHERE name = 'tmp_migration'").get()
     ).toBeUndefined()
   })
 
+  it('adiciona cost_usd em banco v2 populado preservando os assets', () => {
+    const db = new DatabaseSync(':memory:')
+    db.exec('PRAGMA foreign_keys = ON')
+    runMigrations(
+      db,
+      MIGRATIONS.filter((migration) => migration.version <= 2)
+    )
+    db.prepare(
+      `INSERT INTO assets
+        (id, content_id, name, kind, mime, size, width, height, duration_seconds, tags_json,
+          file_name, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).run(
+      'asset-1',
+      null,
+      'Capa',
+      'image',
+      'image/png',
+      128,
+      640,
+      360,
+      null,
+      '[]',
+      'capa.png',
+      at,
+      at
+    )
+    expect(columnType(db, 'assets', 'cost_usd')).toBeUndefined()
+
+    expect(runMigrations(db)).toBe(1)
+    expect(versions(db)).toEqual([1, 2, 3])
+    expect(columnType(db, 'assets', 'cost_usd')).toBe('REAL')
+    expect(count(db, 'assets')).toBe(1)
+    expect(db.prepare('SELECT name, cost_usd FROM assets WHERE id = ?').get('asset-1')).toEqual({
+      name: 'Capa',
+      cost_usd: null
+    })
+
+    db.prepare('UPDATE assets SET cost_usd = ? WHERE id = ?').run(0.013, 'asset-1')
+    expect(db.prepare('SELECT cost_usd FROM assets WHERE id = ?').get('asset-1')).toEqual({
+      cost_usd: 0.013
+    })
+  })
+
   it('migra banco v1 populado preservando contagens e vínculos', () => {
     const db = populatedV1()
 
-    expect(runMigrations(db)).toBe(1)
-    expect(versions(db)).toEqual([1, 2])
+    expect(runMigrations(db)).toBe(2)
+    expect(versions(db)).toEqual([1, 2, 3])
     expect(foreignKeys(db)).toBe(1)
 
     expect(count(db, 'brands')).toBe(1)

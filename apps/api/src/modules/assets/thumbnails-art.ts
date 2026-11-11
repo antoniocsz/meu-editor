@@ -53,10 +53,12 @@ export async function generateThumbnailArt(
   }
 
   const visualPrompt = extractVisualPrompt(result.output)
+  const title = content.title.trim()
   const image = await generateImage(db, {
     provider: input.provider,
     prompt: visualPrompt,
     contentId,
+    ...(title ? { name: `Arte — ${title}` } : {}),
     width: input.width ?? THUMBNAIL_WIDTH,
     height: input.height ?? THUMBNAIL_HEIGHT
   })
@@ -67,6 +69,7 @@ export async function generateThumbnailArt(
     runId: run.id,
     prompt: visualPrompt,
     ...(image.assetId ? { assetId: image.assetId } : {}),
+    ...(image.costUsd === undefined ? {} : { costUsd: image.costUsd }),
     ...(image.message ? { message: image.message } : {})
   }
 }

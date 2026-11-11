@@ -35,6 +35,12 @@ function humanSize(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
+/** Custo do provider em USD com 3 casas e vírgula decimal; `null` quando desconhecido. */
+function humanCost(costUsd: number | null) {
+  if (costUsd === null || !Number.isFinite(costUsd)) return null
+  return `US$ ${costUsd.toFixed(3).replace('.', ',')}`
+}
+
 export default function AssetsPage() {
   const [assets, setAssets] = useState<Asset[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -269,6 +275,12 @@ export default function AssetsPage() {
                 <span>{humanSize(asset.size)}</span>
                 <span>·</span>
                 <span>{asset.mime}</span>
+                {humanCost(asset.costUsd) ? (
+                  <>
+                    <span>·</span>
+                    <span>{humanCost(asset.costUsd)}</span>
+                  </>
+                ) : null}
                 {humanDimensions(asset.width, asset.height) ? (
                   <>
                     <span>·</span>

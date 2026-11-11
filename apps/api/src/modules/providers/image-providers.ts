@@ -61,29 +61,35 @@ function manualSvg(prompt: string, width: number, height: number) {
 </svg>`
 }
 
+/** Nome do asset gerado: o rótulo legível do chamador ou o prompt truncado. */
+function assetName(input: ImageGenerateInput): string {
+  return (input.name?.trim() || input.prompt).slice(0, 80) || 'Imagem gerada'
+}
+
 function saveGenerated(
   db: Db,
   input: ImageGenerateInput,
   buffer: Buffer,
   mime: string,
   extension: string,
-  name: string,
-  tags: string[]
-): { assetId: string } {
+  tags: string[],
+  costUsd?: number
+): { assetId: string; costUsd?: number } {
   const saved = saveAssetBuffer(buffer, `generated-${Date.now()}.${extension}`)
   try {
     const asset = createAsset(db, {
       contentId: input.contentId ?? null,
-      name: name.slice(0, 80) || 'Imagem gerada',
+      name: assetName(input),
       kind: 'image',
       mime,
       size: saved.size,
       width: input.width ?? null,
       height: input.height ?? null,
+      costUsd: costUsd ?? null,
       tags,
       fileName: saved.fileName
     })
-    return { assetId: asset.id }
+    return { assetId: asset.id, ...(asset.costUsd === null ? {} : { costUsd: asset.costUsd }) }
   } catch (error) {
     removeAssetFile(saved.fileName)
     throw error
@@ -150,7 +156,6 @@ async function openAiImage(db: Db, input: ImageGenerateInput): Promise<ImageGene
         Buffer.from(base64, 'base64'),
         'image/png',
         'png',
-        input.prompt,
         ['generated', 'openai']
       )
     }
@@ -243,6 +248,11 @@ async function openRouterImage(db: Db, input: ImageGenerateInput): Promise<Image
     }
 
     const mime = image.media_type ?? 'image/png'
+    const reportedCost = body.usage?.cost
+    const costUsd =
+      typeof reportedCost === 'number' && Number.isFinite(reportedCost) && reportedCost >= 0
+        ? reportedCost
+        : undefined
     return {
       provider: 'openrouter',
       status: 'done',
@@ -252,8 +262,8 @@ async function openRouterImage(db: Db, input: ImageGenerateInput): Promise<Image
         Buffer.from(image.b64_json, 'base64'),
         mime,
         imageExtension(mime),
-        input.prompt,
-        ['generated', 'openrouter']
+        ['generated', 'openrouter'],
+        costUsd
       )
     }
   } catch (error) {
@@ -283,7 +293,6 @@ export async function generateImage(db: Db, input: ImageGenerateInput): Promise<
         Buffer.from(manualSvg(input.prompt, width, height)),
         'image/svg+xml',
         'svg',
-        input.prompt,
         ['generated', 'manual']
       )
     }

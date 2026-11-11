@@ -14,6 +14,8 @@ export interface Asset {
   width: number | null
   height: number | null
   durationSeconds: number | null
+  /** Custo da geração no provider, em USD; `null` quando o provider não informa. */
+  costUsd: number | null
   tags: string[]
   createdAt: string
   updatedAt: string

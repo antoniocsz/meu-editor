@@ -234,6 +234,14 @@ const OPTIONAL_HIERARCHY = `
     CREATE INDEX IF NOT EXISTS idx_contents_campaign ON contents(campaign_id);
 `
 
+/**
+ * `ALTER TABLE ... ADD COLUMN` não reconstrói a tabela: os assets existentes são
+ * preservados e a coluna nasce nula (custo desconhecido).
+ */
+const ASSET_COST = `
+    ALTER TABLE assets ADD COLUMN cost_usd REAL;
+`
+
 /** Versões aplicadas em ordem; `IF NOT EXISTS` torna v1 segura em bancos antigos. */
 export const MIGRATIONS: Migration[] = [
   {
@@ -245,6 +253,11 @@ export const MIGRATIONS: Migration[] = [
     version: 2,
     name: 'optional-hierarchy',
     up: (db) => db.exec(OPTIONAL_HIERARCHY)
+  },
+  {
+    version: 3,
+    name: 'asset-cost',
+    up: (db) => db.exec(ASSET_COST)
   }
 ]
 
