@@ -5,6 +5,79 @@ import path from 'node:path'
 import type { FastifyInstance } from 'fastify'
 import { buildApp } from '../../server'
 import { openDb } from '../../storage'
+import { buildArtDirectorRequest, extractVisualPrompt } from './thumbnails-art'
+
+const BRIEFING = 'fundo escuro com nevoa e luz lateral'
+
+describe('pedido ao agente de arte', () => {
+  it('põe o briefing entre aspas como lista de restrições', () => {
+    const prompt = buildArtDirectorRequest({
+      title: 'Vídeo de teste',
+      format: 'video',
+      idea: BRIEFING
+    })
+
+    expect(prompt).toContain(
+      `Briefing do usuário (obrigatório, use exatamente estes elementos): "${BRIEFING}".`
+    )
+    expect(prompt).toContain('Não acrescente elementos que não estejam no briefing')
+    expect(prompt).toContain('mantenha genérico em vez de inventar')
+    expect(prompt).toContain('no text, no letters, no watermark, no logos')
+    expect(prompt).toContain('Responda no formato CONCEITO / PROMPT / TEXTO NA IMAGEM')
+  })
+
+  it('mantém título e formato como contexto secundário, não como fonte de elementos', () => {
+    const prompt = buildArtDirectorRequest({
+      title: 'Vídeo de teste',
+      format: 'video',
+      idea: BRIEFING
+    })
+
+    const [primary = '', secondary = ''] = prompt.split('Contexto secundário')
+    expect(primary).not.toContain('Vídeo de teste')
+    expect(secondary).toContain('não use como fonte de elementos visuais')
+    expect(secondary).toContain('"Vídeo de teste"')
+    expect(secondary).toContain('formato video')
+  })
+
+  it('usa o título como briefing mínimo quando não há ideia', () => {
+    const prompt = buildArtDirectorRequest({ title: 'Vídeo de teste', format: 'video' })
+
+    expect(prompt).toContain(
+      'Briefing do usuário (obrigatório, use exatamente estes elementos do título): "Vídeo de teste".'
+    )
+    expect(prompt).toContain('Sem briefing visual: componha o restante livremente')
+    expect(prompt).toContain('sem acrescentar assunto que o título não peça')
+    expect(prompt).not.toContain('arte de fundo para thumbnail, sem texto')
+  })
+})
+
+describe('extractVisualPrompt', () => {
+  it('pega só o bloco PROMPT quando o agente responde nas três seções', () => {
+    const output = [
+      'CONCEITO:',
+      'fundo escuro com névoa',
+      '',
+      'PROMPT:',
+      'dark background with fog, no text, no letters, no watermark, no logos',
+      '',
+      'TEXTO NA IMAGEM:',
+      'nenhum'
+    ].join('\n')
+
+    expect(extractVisualPrompt(output)).toBe(
+      'dark background with fog, no text, no letters, no watermark, no logos'
+    )
+  })
+
+  it('usa a saída inteira quando não há bloco PROMPT', () => {
+    expect(extractVisualPrompt('  dark background with fog  ')).toBe('dark background with fog')
+  })
+
+  it('limita o prompt final a 4000 caracteres', () => {
+    expect(extractVisualPrompt(`PROMPT: ${'a'.repeat(5000)}`)).toHaveLength(4000)
+  })
+})
 
 describe('thumbnail art (agente + provider)', () => {
   let app: FastifyInstance
@@ -68,6 +141,9 @@ describe('thumbnail art (agente + provider)', () => {
     const runs = await app.inject({ method: 'GET', url: `/api/agent-runs?contentId=${contentId}` })
     expect(runs.json()).toHaveLength(1)
     expect(runs.json()[0].skill).toBe('art-director')
+    // O pedido enviado ao runner leva o briefing literal e a regra anti-invenção.
+    expect(runs.json()[0].prompt).toContain('"fundo escuro com foco à direita"')
+    expect(runs.json()[0].prompt).toContain('Não acrescente elementos que não estejam no briefing')
   })
 
   it('404 para conteúdo inexistente', async () => {
