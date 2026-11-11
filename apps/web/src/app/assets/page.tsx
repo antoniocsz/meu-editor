@@ -67,12 +67,17 @@ export default function AssetsPage() {
     setError(null)
     setGenerating(true)
     try {
-      const result = await api.post<ImageGenerateResult>('/api/image-providers/generate', {
-        provider,
-        prompt,
-        width: 1080,
-        height: 1920
-      })
+      const result = await api.post<ImageGenerateResult>(
+        '/api/image-providers/generate',
+        {
+          provider,
+          prompt,
+          width: 1080,
+          height: 1920
+        },
+        // Provider de imagem pode levar até 180s; o cliente espera o pior caso do estúdio.
+        { timeoutMs: 360_000 }
+      )
       if (result.status === 'done') {
         setPrompt('')
         await load()

@@ -7,6 +7,11 @@ export interface ApiClientOptions {
   timeoutMs?: number
 }
 
+/** Ajuste por chamada; sem `timeoutMs`, vale o timeout do cliente (30s). */
+export interface ApiRequestOptions {
+  timeoutMs?: number
+}
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -30,9 +35,17 @@ function parseMessage(text: string): string {
 }
 
 export function createApiClient(options: ApiClientOptions) {
-  const timeoutMs = options.timeoutMs ?? 30_000
+  const defaultTimeoutMs = options.timeoutMs ?? 30_000
 
-  const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
+  const request = async <T>(
+    path: string,
+    init: RequestInit = {},
+    requestOptions: ApiRequestOptions = {}
+  ): Promise<T> => {
+    // Pior caso do estúdio: agente (180s) + provider de imagem (180s) = 360s.
+    // Só as chamadas longas pedem `timeoutMs`; o resto continua nos 30s.
+    const timeoutMs = requestOptions.timeoutMs ?? defaultTimeoutMs
+
     const headers: Record<string, string> = {
       ...(typeof init.body === 'string' ? { 'content-type': 'application/json' } : {}),
       ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
@@ -73,14 +86,17 @@ export function createApiClient(options: ApiClientOptions) {
 
   return {
     request,
-    get: <T>(path: string) => request<T>(path),
-    post: <T>(path: string, body?: unknown) =>
-      request<T>(path, { method: 'POST', body: JSON.stringify(body) }),
-    put: <T>(path: string, body?: unknown) =>
-      request<T>(path, { method: 'PUT', body: JSON.stringify(body) }),
-    patch: <T>(path: string, body?: unknown) =>
-      request<T>(path, { method: 'PATCH', body: JSON.stringify(body) }),
-    delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
-    upload: <T>(path: string, form: FormData) => request<T>(path, { method: 'POST', body: form })
+    get: <T>(path: string, requestOptions?: ApiRequestOptions) =>
+      request<T>(path, {}, requestOptions),
+    post: <T>(path: string, body?: unknown, requestOptions?: ApiRequestOptions) =>
+      request<T>(path, { method: 'POST', body: JSON.stringify(body) }, requestOptions),
+    put: <T>(path: string, body?: unknown, requestOptions?: ApiRequestOptions) =>
+      request<T>(path, { method: 'PUT', body: JSON.stringify(body) }, requestOptions),
+    patch: <T>(path: string, body?: unknown, requestOptions?: ApiRequestOptions) =>
+      request<T>(path, { method: 'PATCH', body: JSON.stringify(body) }, requestOptions),
+    delete: <T>(path: string, requestOptions?: ApiRequestOptions) =>
+      request<T>(path, { method: 'DELETE' }, requestOptions),
+    upload: <T>(path: string, form: FormData, requestOptions?: ApiRequestOptions) =>
+      request<T>(path, { method: 'POST', body: form }, requestOptions)
   }
 }

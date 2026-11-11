@@ -32,7 +32,7 @@ export async function generateThumbnailArt(
     'Responda no formato CONCEITO / PROMPT / TEXTO NA IMAGEM.'
   ].join('\n')
 
-  const result = runAgent({ skill: 'art-director', prompt, model })
+  const result = await runAgent({ skill: 'art-director', prompt, model })
   const run = createAgentRun(db, {
     contentId,
     skill: 'art-director',

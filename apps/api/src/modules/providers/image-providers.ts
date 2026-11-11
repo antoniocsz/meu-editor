@@ -13,6 +13,12 @@ const ESCAPES: Record<string, string> = {
 
 const escapeXml = (value: string) => value.replace(/[&<>"']/g, (char) => ESCAPES[char] ?? char)
 
+/**
+ * Teto do provider de imagem. Orçamento do estúdio: agente 180s + provider 180s = 360s,
+ * que é o timeout que o cliente HTTP pede nas chamadas de geração.
+ */
+const IMAGE_PROVIDER_TIMEOUT_MS = 180_000
+
 export function listProviders(): ImageProviderInfo[] {
   return [
     { id: 'manual', name: 'Manual (SVG gerado localmente)', available: true },
@@ -129,7 +135,7 @@ async function openAiImage(db: Db, input: ImageGenerateInput): Promise<ImageGene
         size: openAiSize(input.width, input.height),
         n: 1
       }),
-      signal: AbortSignal.timeout(120_000)
+      signal: AbortSignal.timeout(IMAGE_PROVIDER_TIMEOUT_MS)
     })
 
     if (!response.ok) {
@@ -229,7 +235,7 @@ async function openRouterImage(db: Db, input: ImageGenerateInput): Promise<Image
         prompt: input.prompt,
         aspect_ratio: openRouterAspectRatio(input.width, input.height)
       }),
-      signal: AbortSignal.timeout(120_000)
+      signal: AbortSignal.timeout(IMAGE_PROVIDER_TIMEOUT_MS)
     })
 
     if (!response.ok) {

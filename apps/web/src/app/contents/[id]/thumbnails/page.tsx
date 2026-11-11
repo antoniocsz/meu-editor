@@ -144,7 +144,9 @@ export default function ThumbnailsPage() {
 
       const result = await api.post<ThumbnailArtResult>(
         `/api/contents/${contentId}/thumbnails/art`,
-        payload
+        payload,
+        // Agente (180s) + provider de imagem (180s): pior caso de 360s.
+        { timeoutMs: 360_000 }
       )
 
       const assetId = result.assetId

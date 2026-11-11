@@ -65,7 +65,7 @@ export function registerOrchestrationRoutes(app: FastifyInstance, db: Db) {
 
       const model: AgentModel = input.model ?? 'glm-5.3-flash'
       const context = buildContentContext(db, input.contentId ?? null)
-      const result = runAgent({ skill: input.skill, prompt: input.prompt, model, context })
+      const result = await runAgent({ skill: input.skill, prompt: input.prompt, model, context })
       const run = createAgentRun(db, {
         contentId: input.contentId ?? null,
         skill: input.skill,

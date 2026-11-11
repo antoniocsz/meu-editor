@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import type { AgentModel, AgentSkill, AgentSkillCategory } from '@saas/contracts'
 import { AGENT_MODELS } from '@saas/contracts'
 
@@ -20,6 +20,12 @@ export interface AgentRunnerOutput {
 export const MAX_PROMPT_CHARS = 8000
 export const MAX_FULL_PROMPT_CHARS = 16000
 export const CONTEXT_TRUNCATED_MARKER = '[…contexto truncado]'
+
+/** Orçamento do estúdio: agente 180s + provider de imagem 180s = 360s no cliente HTTP. */
+export const AGENT_TIMEOUT_MS = 180_000
+
+/** Equivalente ao antigo `maxBuffer` do `spawnSync`. */
+const MAX_AGENT_OUTPUT_BYTES = 10 * 1024 * 1024
 
 const NO_TOOLS_RULE =
   'Não use ferramentas (read/write/bash/web). Responda apenas com o conteúdo solicitado, ' +
@@ -169,7 +175,80 @@ function extractText(stdout: string) {
   return chunks.join('\n').trim()
 }
 
-export function runAgent(input: AgentRunnerInput): AgentRunnerOutput {
+export interface AgentProcessInput {
+  /** Executável do agente. */
+  bin: string
+  args: string[]
+  /** Teto de execução; ao estourar, o processo é morto com SIGKILL. */
+  timeoutMs: number
+}
+
+function timeoutMessage(timeoutMs: number) {
+  return `timeout ao executar o agente após ${timeoutMs / 1000}s`
+}
+
+/**
+ * Roda a CLI do agente sem bloquear o event loop (`spawn` + Promise no lugar de `spawnSync`).
+ * Buffers são locais à chamada: duas gerações simultâneas não compartilham saída.
+ */
+export function runAgentProcess(input: AgentProcessInput): Promise<AgentRunnerOutput> {
+  return new Promise<AgentRunnerOutput>((resolve) => {
+    const child = spawn(input.bin, input.args, {
+      cwd: projectRoot(),
+      shell: false,
+      env: safeEnv()
+    })
+
+    const stdout: Buffer[] = []
+    const stderr: Buffer[] = []
+    let bytes = 0
+    let settled = false
+
+    // Declaração hoisted: o timer só existe depois, mas `finish` só roda em callback.
+    function finish(output: string, error: string | null) {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      child.stdout?.off('data', onStdout)
+      child.stderr?.off('data', onStderr)
+      resolve({ output, error })
+    }
+
+    const collect = (target: Buffer[], chunk: Buffer) => {
+      bytes += chunk.length
+      if (bytes > MAX_AGENT_OUTPUT_BYTES) {
+        child.kill('SIGKILL')
+        finish('', `saída do agente excedeu ${MAX_AGENT_OUTPUT_BYTES} bytes`)
+        return
+      }
+      target.push(chunk)
+    }
+    const onStdout = (chunk: Buffer) => collect(stdout, chunk)
+    const onStderr = (chunk: Buffer) => collect(stderr, chunk)
+
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL')
+      finish('', timeoutMessage(input.timeoutMs))
+    }, input.timeoutMs)
+
+    child.stdout?.on('data', onStdout)
+    child.stderr?.on('data', onStderr)
+
+    child.on('error', (error) => finish('', error.message))
+    child.on('close', (code) => {
+      const out = Buffer.concat(stdout).toString('utf8')
+      const err = Buffer.concat(stderr).toString('utf8')
+      if (code === 0) {
+        const extracted = extractText(out)
+        finish(extracted || out.trim(), null)
+        return
+      }
+      finish(out.trim(), (err || out || `opencode saiu com código ${code}`).slice(0, 2000))
+    })
+  })
+}
+
+export async function runAgent(input: AgentRunnerInput): Promise<AgentRunnerOutput> {
   if (!input.prompt.trim()) return { output: '', error: 'prompt vazio' }
   if (input.prompt.length > MAX_PROMPT_CHARS) {
     return { output: '', error: `prompt muito longo (máx ${MAX_PROMPT_CHARS} caracteres)` }
@@ -186,30 +265,18 @@ export function runAgent(input: AgentRunnerInput): AgentRunnerOutput {
     context: input.context
   })
 
-  const result = spawnSync(
-    resolveOpencodeBin(),
-    ['run', '--agent', 'content-writer', '--model', AGENT_MODELS[input.model], '--format', 'json', fullPrompt],
-    {
-      cwd: projectRoot(),
-      encoding: 'utf8',
-      timeout: 180_000,
-      shell: false,
-      env: safeEnv(),
-      maxBuffer: 10 * 1024 * 1024
-    }
-  )
-
-  if (result.error) {
-    return { output: '', error: result.error.message }
-  }
-  if (result.status !== 0) {
-    return {
-      output: result.stdout?.trim() ?? '',
-      error: (result.stderr || result.stdout || `opencode saiu com código ${result.status}`).slice(0, 2000)
-    }
-  }
-
-  const raw = result.stdout ?? ''
-  const extracted = extractText(raw)
-  return { output: extracted || raw.trim(), error: null }
+  return runAgentProcess({
+    bin: resolveOpencodeBin(),
+    args: [
+      'run',
+      '--agent',
+      'content-writer',
+      '--model',
+      AGENT_MODELS[input.model],
+      '--format',
+      'json',
+      fullPrompt
+    ],
+    timeoutMs: AGENT_TIMEOUT_MS
+  })
 }

@@ -1,13 +1,14 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { FastifyInstance } from 'fastify'
 import type { Db } from '../../storage'
 import { openDb } from '../../storage'
 import { buildApp } from '../../server'
 import { createBrand, createCampaign, createContent, createProduct } from '../studio/repository'
 import { createScript } from '../writing/repository'
+import { AGENT_TIMEOUT_MS, runAgent, runAgentProcess } from './runner'
 
 describe('orchestration api (mock)', () => {
   let app: FastifyInstance
@@ -194,9 +195,12 @@ describe('runner safety', () => {
   })
 
   it('rejeita prompt acima do limite sem chamar a CLI', async () => {
-    const { runAgent } = await import('./runner')
-    const result = runAgent({ skill: 'scriptwriter', prompt: 'x'.repeat(9000), model: 'glm-5.3-flash' })
+    const result = await runAgent({ skill: 'scriptwriter', prompt: 'x'.repeat(9000), model: 'glm-5.3-flash' })
     expect(result.error).toMatch(/muito longo/)
+  })
+
+  it('mantém o orçamento do agente em 180s (agente + provider = 360s no cliente)', async () => {
+    expect(AGENT_TIMEOUT_MS).toBe(180_000)
   })
 
   it('remove o frontmatter da skill para não virar flag do CLI', async () => {
@@ -209,5 +213,174 @@ describe('runner safety', () => {
   it('resolve um executável do OpenCode', async () => {
     const { resolveOpencodeBin } = await import('./runner')
     expect(typeof resolveOpencodeBin()).toBe('string')
+  })
+})
+
+describe('agente assíncrono (spawn)', () => {
+  let app: FastifyInstance
+  let db: Db
+
+  /** Processo de teste: escreve um pedaço parcial e só depois o evento JSON com `label`. */
+  const slowChild = (ms: number, label: string) => {
+    const event = JSON.stringify(JSON.stringify({ text: label }))
+    return [
+      '-e',
+      `process.stdout.write('parcial:\\n'); setTimeout(() => console.log(${event}), ${ms})`
+    ]
+  }
+
+  beforeAll(async () => {
+    db = openDb(':memory:')
+    app = buildApp({ db })
+    await app.ready()
+  })
+
+  afterAll(async () => {
+    await app.close()
+    db.close()
+  })
+
+  it('responde outra requisição com o agente ainda rodando', async () => {
+    let settled = false
+    const slow = runAgentProcess({
+      bin: process.execPath,
+      args: slowChild(1000, 'fim'),
+      timeoutMs: 10_000
+    }).then((result) => {
+      settled = true
+      return result
+    })
+
+    // Com `spawnSync` esta linha só rodaria depois do processo terminar.
+    const health = await app.inject({ method: 'GET', url: '/health' })
+    expect(health.statusCode).toBe(200)
+    expect(settled).toBe(false)
+
+    expect(await slow).toEqual({ output: 'fim', error: null })
+  })
+
+  it('mata o processo e devolve erro legível no timeout', async () => {
+    const started = Date.now()
+    const result = await runAgentProcess({
+      bin: process.execPath,
+      args: slowChild(30_000, 'nunca deve sair'),
+      timeoutMs: 200
+    })
+
+    expect(result.output).toBe('')
+    expect(result.error).toBe('timeout ao executar o agente após 0.2s')
+    expect(Date.now() - started).toBeLessThan(5_000)
+  })
+
+  it('não compartilha a saída entre chamadas concorrentes', async () => {
+    const [lento, rapido] = await Promise.all([
+      runAgentProcess({ bin: process.execPath, args: slowChild(300, 'lento'), timeoutMs: 10_000 }),
+      runAgentProcess({ bin: process.execPath, args: slowChild(60, 'rápido'), timeoutMs: 10_000 })
+    ])
+
+    expect(lento).toEqual({ output: 'lento', error: null })
+    expect(rapido).toEqual({ output: 'rápido', error: null })
+  })
+
+  it('mock responde na hora, sem abrir processo', async () => {
+    const previous = process.env.ORCHESTRATOR
+    process.env.ORCHESTRATOR = 'mock'
+    try {
+      const started = Date.now()
+      const result = await runAgent({ skill: 'scriptwriter', prompt: 'oi', model: 'glm-5.3-flash' })
+      expect(result).toEqual({ output: '[mock:scriptwriter:glm-5.3-flash] oi', error: null })
+      expect(Date.now() - started).toBeLessThan(500)
+    } finally {
+      if (previous === undefined) delete process.env.ORCHESTRATOR
+      else process.env.ORCHESTRATOR = previous
+    }
+  })
+})
+
+describe('timeout por chamada (api-client)', () => {
+  /**
+   * O fonte do `@saas/api-client` fica fora do `rootDir` do app-api (e não é dependência
+   * declarada aqui), então o import é dinâmico com specifier em variável: o vitest resolve
+   * em runtime e o `tsc` não expande o programa do app.
+   */
+  const API_CLIENT_PATH = '../../../../../packages/api-client/src/index'
+
+  interface PerCallOptions {
+    timeoutMs?: number
+  }
+
+  interface TestApiClient {
+    request: <T>(path: string, init?: RequestInit, options?: PerCallOptions) => Promise<T>
+    get: <T>(path: string, options?: PerCallOptions) => Promise<T>
+    post: <T>(path: string, body?: unknown, options?: PerCallOptions) => Promise<T>
+    put: <T>(path: string, body?: unknown, options?: PerCallOptions) => Promise<T>
+    patch: <T>(path: string, body?: unknown, options?: PerCallOptions) => Promise<T>
+    delete: <T>(path: string, options?: PerCallOptions) => Promise<T>
+    upload: <T>(path: string, form: FormData, options?: PerCallOptions) => Promise<T>
+  }
+
+  async function createClient(options: { baseUrl: string; timeoutMs?: number }) {
+    const module = (await import(API_CLIENT_PATH)) as {
+      createApiClient: (options: { baseUrl: string; timeoutMs?: number }) => TestApiClient
+    }
+    return module.createApiClient(options)
+  }
+
+  const timeoutError = () => {
+    const error = new Error('demorou demais')
+    error.name = 'TimeoutError'
+    return error
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('mantém 30s quando a chamada não pede timeout', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw timeoutError() }))
+    const client = await createClient({ baseUrl: '' })
+    await expect(client.get('/api/assets')).rejects.toThrow('tempo esgotado após 30s')
+  })
+
+  it('usa o timeout por chamada em todos os verbos', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw timeoutError() }))
+    const client = await createClient({ baseUrl: '' })
+    const options = { timeoutMs: 360_000 }
+    const calls = [
+      client.request('/x', {}, options),
+      client.get('/x', options),
+      client.post('/x', {}, options),
+      client.put('/x', {}, options),
+      client.patch('/x', {}, options),
+      client.delete('/x', options),
+      client.upload('/x', new FormData(), options)
+    ]
+    for (const call of calls) {
+      await expect(call).rejects.toThrow('tempo esgotado após 360s')
+    }
+  })
+
+  it('mantém o timeout do cliente quando a chamada não informa', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw timeoutError() }))
+    const client = await createClient({ baseUrl: '', timeoutMs: 5_000 })
+    await expect(client.post('/x', {})).rejects.toThrow('tempo esgotado após 5s')
+  })
+
+  it('respeita o signal do chamador', async () => {
+    const signals: Array<AbortSignal | null | undefined> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        signals.push(init?.signal)
+        throw timeoutError()
+      })
+    )
+    const controller = new AbortController()
+    const client = await createClient({ baseUrl: '' })
+
+    await expect(
+      client.request('/x', { signal: controller.signal }, { timeoutMs: 90_000 })
+    ).rejects.toThrow('tempo esgotado após 90s')
+    expect(signals).toEqual([controller.signal])
   })
 })
