@@ -2,8 +2,20 @@
 
 import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Loader2, Sparkles } from 'lucide-react'
-import { AGENT_MODELS, THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH } from '@saas/contracts'
+import { Loader2, Sparkles, Wand2 } from 'lucide-react'
+import {
+  AGENT_MODELS,
+  THUMBNAIL_FEEDBACK_MAX_CHARS,
+  THUMBNAIL_FONT_FAMILIES,
+  THUMBNAIL_FONT_FAMILY_LABELS,
+  THUMBNAIL_FONT_WEIGHTS,
+  THUMBNAIL_HEIGHT,
+  THUMBNAIL_PROMPT_MAX_CHARS,
+  THUMBNAIL_TEXT_ALIGNS,
+  THUMBNAIL_TEXT_DEFAULTS,
+  THUMBNAIL_TEXT_POSITIONS,
+  THUMBNAIL_WIDTH
+} from '@saas/contracts'
 import type {
   AgentModel,
   Asset,
@@ -12,7 +24,12 @@ import type {
   Thumbnail,
   ThumbnailArtInput,
   ThumbnailArtResult,
-  ThumbnailConfig
+  ThumbnailConfig,
+  ThumbnailFontFamily,
+  ThumbnailFontWeight,
+  ThumbnailPromptResult,
+  ThumbnailTextAlign,
+  ThumbnailTextPosition
 } from '@saas/contracts'
 import { ContentFlow } from '@/components/content-flow'
 import { FieldLabel } from '@/components/field-hint'
@@ -37,10 +54,56 @@ const DEFAULT_CONFIG: ThumbnailConfig = {
   overlay: 0.25
 }
 
+/** Rótulos dos selects; a ordem acompanha `THUMBNAIL_TEXT_ALIGNS`/`THUMBNAIL_TEXT_POSITIONS`. */
+const TEXT_ALIGN_LABELS: Record<ThumbnailTextAlign, string> = {
+  left: 'Esquerda',
+  center: 'Centro'
+}
+
+const TEXT_POSITION_LABELS: Record<ThumbnailTextPosition, string> = {
+  top: 'Topo',
+  center: 'Meio',
+  bottom: 'Base'
+}
+
+/** Contador só entra em cena quando o prompt se aproxima do teto do contrato. */
+const PROMPT_COUNTER_THRESHOLD = THUMBNAIL_PROMPT_MAX_CHARS * 0.8
+
+/** Opções dos selects derivadas das constantes do contrato: rótulo e ordem vêm de lá. */
+const FONT_FAMILY_OPTIONS = THUMBNAIL_FONT_FAMILIES.map((family) => ({
+  value: family,
+  label: THUMBNAIL_FONT_FAMILY_LABELS[family]
+}))
+
+const FONT_WEIGHT_OPTIONS = THUMBNAIL_FONT_WEIGHTS.map((weight) => ({
+  value: String(weight),
+  label: String(weight)
+}))
+
+const TEXT_ALIGN_OPTIONS = THUMBNAIL_TEXT_ALIGNS.map((value) => ({
+  value,
+  label: TEXT_ALIGN_LABELS[value]
+}))
+
+const TEXT_POSITION_OPTIONS = THUMBNAIL_TEXT_POSITIONS.map((value) => ({
+  value,
+  label: TEXT_POSITION_LABELS[value]
+}))
+
 /** Trecho ` (US$ 0,013)` da mensagem de sucesso; vazio quando o provider não informa custo. */
 function costNote(costUsd: number | undefined) {
   if (costUsd === undefined || !Number.isFinite(costUsd)) return ''
   return ` (US$ ${costUsd.toFixed(3).replace('.', ',')})`
+}
+
+/**
+ * Campo numérico vazio vira `NaN`/`0` e o PATCH recusaria o config inteiro; ao sair do
+ * campo a entrelinha volta para a faixa aceita pelo contrato (0.8–2).
+ */
+function clampLineHeight(value: number | undefined) {
+  const fallback = THUMBNAIL_TEXT_DEFAULTS.lineHeight
+  if (value === undefined || !Number.isFinite(value)) return fallback
+  return Math.min(2, Math.max(0.8, value))
 }
 
 export default function ThumbnailsPage() {
@@ -60,8 +123,11 @@ export default function ThumbnailsPage() {
   const [provider, setProvider] = useState<ImageProviderId>('manual')
   const [model, setModel] = useState<AgentModel>('glm-5.3-flash')
   const [idea, setIdea] = useState('')
-  const [artPrompt, setArtPrompt] = useState<string | null>(null)
+  const [prompt, setPrompt] = useState('')
+  const [feedback, setFeedback] = useState('')
   const [generatingArt, setGeneratingArt] = useState(false)
+  const [generatingFromPrompt, setGeneratingFromPrompt] = useState(false)
+  const [refiningPrompt, setRefiningPrompt] = useState(false)
 
   const load = useCallback(async () => {
     const [assets, list] = await Promise.all([
@@ -87,6 +153,19 @@ export default function ThumbnailsPage() {
   const backgroundUrl = config.backgroundAssetId
     ? `/api/assets/${config.backgroundAssetId}/file`
     : null
+
+  // Campos novos podem faltar em variações salvas antes da tipografia: os controles
+  // mostram exatamente os defaults que o canvas aplica.
+  const fontFamily = config.fontFamily ?? THUMBNAIL_TEXT_DEFAULTS.fontFamily
+  const fontWeight = config.fontWeight ?? THUMBNAIL_TEXT_DEFAULTS.fontWeight
+  const uppercase = config.uppercase ?? THUMBNAIL_TEXT_DEFAULTS.uppercase
+  const align = config.align ?? THUMBNAIL_TEXT_DEFAULTS.align
+  const verticalAlign = config.verticalAlign ?? THUMBNAIL_TEXT_DEFAULTS.verticalAlign
+  const lineHeight = config.lineHeight ?? THUMBNAIL_TEXT_DEFAULTS.lineHeight
+  const shadow = config.shadow ?? THUMBNAIL_TEXT_DEFAULTS.shadow
+  const stroke = config.stroke ?? null
+  const hasStroke = stroke !== null && stroke.width > 0
+  const promptNearLimit = prompt.length >= PROMPT_COUNTER_THRESHOLD
 
   const save = async () => {
     setError(null)
@@ -152,7 +231,7 @@ export default function ThumbnailsPage() {
       const assetId = result.assetId
       if (result.status === 'done' && assetId) {
         setConfig((current) => ({ ...current, backgroundAssetId: assetId }))
-        setArtPrompt(result.prompt ?? null)
+        if (result.prompt) setPrompt(result.prompt)
         setIdea('')
         setMessage(
           `Arte gerada e aplicada como fundo${costNote(result.costUsd)}. Ajuste o texto e salve a variação.`
@@ -160,12 +239,76 @@ export default function ThumbnailsPage() {
         await load()
       } else {
         setError(result.message ?? 'não foi possível gerar a arte')
-        if (result.prompt) setArtPrompt(result.prompt)
+        if (result.prompt) setPrompt(result.prompt)
       }
     } catch (err) {
       setError(errorMessage(err))
     } finally {
       setGeneratingArt(false)
+    }
+  }
+
+  /** Prompt explícito: o `/art` pula o agente e manda o textarea direto ao provider. */
+  const generateFromPrompt = async () => {
+    const trimmedPrompt = prompt.trim()
+    if (!trimmedPrompt) return
+    setError(null)
+    setMessage(null)
+    setGeneratingFromPrompt(true)
+    try {
+      const result = await api.post<ThumbnailArtResult>(
+        `/api/contents/${contentId}/thumbnails/art`,
+        {
+          provider,
+          model,
+          width: THUMBNAIL_WIDTH,
+          height: THUMBNAIL_HEIGHT,
+          prompt: trimmedPrompt
+        } satisfies ThumbnailArtInput,
+        // Provider de imagem (180s) + folga do upload: mesmo teto das gerações.
+        { timeoutMs: 360_000 }
+      )
+
+      const assetId = result.assetId
+      if (result.status === 'done' && assetId) {
+        setConfig((current) => ({ ...current, backgroundAssetId: assetId }))
+        setMessage(
+          `Imagem gerada do seu prompt e aplicada como fundo${costNote(result.costUsd)}. Ajuste o texto e salve a variação.`
+        )
+        await load()
+      } else {
+        setError(result.message ?? 'não foi possível gerar a imagem')
+      }
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setGeneratingFromPrompt(false)
+    }
+  }
+
+  /** Refina o prompt atual: o agente revisa o texto, não gera imagem nem cobra o provider. */
+  const refinePrompt = async () => {
+    const trimmedPrompt = prompt.trim()
+    const trimmedFeedback = feedback.trim()
+    if (!trimmedPrompt || !trimmedFeedback) return
+    setError(null)
+    setMessage(null)
+    setRefiningPrompt(true)
+    try {
+      const result = await api.post<ThumbnailPromptResult>(
+        `/api/contents/${contentId}/thumbnails/art/prompt`,
+        { prompt: trimmedPrompt, feedback: trimmedFeedback, model },
+        { timeoutMs: 360_000 }
+      )
+      setPrompt(result.prompt)
+      setFeedback('')
+      setMessage(
+        'Prompt revisado no editor. Refinar não gera imagem: use “Gerar imagem com este prompt” quando o texto estiver bom.'
+      )
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setRefiningPrompt(false)
     }
   }
 
@@ -293,17 +436,108 @@ export default function ThumbnailsPage() {
               </Button>
             </FieldAction>
           </form>
+        </CardContent>
+      </Card>
 
-          {artPrompt ? (
-            <details className="rounded-md border bg-background/40 p-2 text-xs">
-              <summary className="cursor-pointer text-muted-foreground">
-                Prompt visual gerado
-              </summary>
-              <pre className="mt-2 whitespace-pre-wrap font-sans text-muted-foreground">
-                {artPrompt}
-              </pre>
-            </details>
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-1.5 text-base">
+            <Wand2 className="size-4 text-primary" aria-hidden="true" />
+            Prompt visual
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-xs text-muted-foreground">
+            Este é o texto enviado ao provider de imagem. Edite livremente: “Gerar imagem com este
+            prompt” usa exatamente o que está abaixo, sem passar pelo agente.
+          </p>
+          <Field
+            htmlFor="art-prompt"
+            label="Prompt enviado ao provider"
+            hint="Descreva a cena em inglês, sem texto na imagem: título e subtítulo são desenhados depois no canvas."
+          >
+            <Textarea
+              id="art-prompt"
+              rows={5}
+              className="min-h-28"
+              value={prompt}
+              maxLength={THUMBNAIL_PROMPT_MAX_CHARS}
+              onChange={(event) => setPrompt(event.target.value)}
+              placeholder="Ex.: dark studio background, subject on the right, cold blue rim light, no text, no letters, no watermark"
+            />
+          </Field>
+          {promptNearLimit ? (
+            <p
+              className={
+                prompt.length >= THUMBNAIL_PROMPT_MAX_CHARS * 0.95
+                  ? 'text-xs text-destructive'
+                  : 'text-xs text-muted-foreground'
+              }
+            >
+              {prompt.length} de {THUMBNAIL_PROMPT_MAX_CHARS} caracteres
+            </p>
           ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              onClick={generateFromPrompt}
+              disabled={!prompt.trim() || generatingFromPrompt || refiningPrompt}
+              aria-busy={generatingFromPrompt}
+            >
+              {generatingFromPrompt ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Sparkles className="size-4" aria-hidden="true" />
+              )}
+              {generatingFromPrompt ? 'Gerando imagem…' : 'Gerar imagem com este prompt'}
+            </Button>
+            <span className="text-xs text-muted-foreground">
+              Pula o agente e aplica a imagem como fundo.
+            </span>
+          </div>
+
+          <div className="space-y-2 border-t pt-3">
+            <Field
+              htmlFor="art-feedback"
+              label="Feedback para refinar"
+              hint="Curto e direto: “mais escuro”, “personagem à direita”, “menos névoa”. O agente reescreve o prompt preservando o resto."
+            >
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input
+                  id="art-feedback"
+                  className="sm:flex-1"
+                  value={feedback}
+                  maxLength={THUMBNAIL_FEEDBACK_MAX_CHARS}
+                  onChange={(event) => setFeedback(event.target.value)}
+                  placeholder="Ex.: personagem à direita, mais contraste"
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter') return
+                    event.preventDefault()
+                    void refinePrompt()
+                  }}
+                />
+                <Button
+                  variant="outline"
+                  className="sm:shrink-0"
+                  onClick={refinePrompt}
+                  disabled={
+                    !prompt.trim() || !feedback.trim() || refiningPrompt || generatingFromPrompt
+                  }
+                  aria-busy={refiningPrompt}
+                >
+                  {refiningPrompt ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Wand2 className="size-4" aria-hidden="true" />
+                  )}
+                  {refiningPrompt ? 'Refinando…' : 'Refinar prompt'}
+                </Button>
+              </div>
+            </Field>
+            <p className="text-xs text-muted-foreground">
+              Refinar não gera imagem: o agente só revisa o texto acima. O provider é cobrado apenas
+              ao gerar a imagem.
+            </p>
+          </div>
         </CardContent>
       </Card>
 
@@ -403,6 +637,180 @@ export default function ThumbnailsPage() {
                   value={config.subtitleSize ?? 40}
                   onChange={(event) => setConfig({ ...config, subtitleSize: Number(event.target.value) })}
                 />
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t pt-3">
+              <p className="text-xs font-medium text-muted-foreground">Tipografia</p>
+              <div className="space-y-1">
+                <FieldLabel htmlFor="thumb-font-family" hint="Fonte do título e do subtítulo; o PNG exporta com a mesma fonte da prévia.">Família</FieldLabel>
+                <Select
+                  value={fontFamily}
+                  onValueChange={(value) =>
+                    value && setConfig({ ...config, fontFamily: value as ThumbnailFontFamily })
+                  }
+                  items={FONT_FAMILY_OPTIONS}
+                >
+                  <SelectTrigger id="thumb-font-family" className="w-full min-w-0">
+                    <SelectValue className="block! min-w-0 truncate" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {FONT_FAMILY_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <FieldLabel htmlFor="thumb-font-weight" hint="Bebas Neue, Anton e Archivo Black só têm o peso 400: nelas o canvas mantém 400.">Peso</FieldLabel>
+                  <Select
+                    value={String(fontWeight)}
+                    onValueChange={(value) =>
+                      value &&
+                      setConfig({ ...config, fontWeight: Number(value) as ThumbnailFontWeight })
+                    }
+                    items={FONT_WEIGHT_OPTIONS}
+                  >
+                    <SelectTrigger id="thumb-font-weight" className="w-full min-w-0">
+                      <SelectValue className="block! min-w-0 truncate" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {FONT_WEIGHT_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <FieldLabel htmlFor="thumb-line-height" hint="Multiplicador da altura da linha: 1.05 é o padrão; abaixo disso as linhas se aproximam.">Entrelinha</FieldLabel>
+                  <Input
+                    id="thumb-line-height"
+                    type="number"
+                    step={0.05}
+                    min={0.8}
+                    max={2}
+                    value={lineHeight}
+                    onChange={(event) => {
+                      const next = Number(event.target.value)
+                      if (Number.isFinite(next)) setConfig({ ...config, lineHeight: next })
+                    }}
+                    onBlur={() =>
+                      setConfig((current) => ({
+                        ...current,
+                        lineHeight: clampLineHeight(current.lineHeight)
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <FieldLabel htmlFor="thumb-align" hint="Alinhamento horizontal do bloco de texto no canvas.">Alinhamento</FieldLabel>
+                  <Select
+                    value={align}
+                    onValueChange={(value) =>
+                      value && setConfig({ ...config, align: value as ThumbnailTextAlign })
+                    }
+                    items={TEXT_ALIGN_OPTIONS}
+                  >
+                    <SelectTrigger id="thumb-align" className="w-full min-w-0">
+                      <SelectValue className="block! min-w-0 truncate" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TEXT_ALIGN_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <FieldLabel htmlFor="thumb-vertical-align" hint="Posição vertical do bloco de texto: topo, meio ou base do canvas.">Posição</FieldLabel>
+                  <Select
+                    value={verticalAlign}
+                    onValueChange={(value) =>
+                      value &&
+                      setConfig({ ...config, verticalAlign: value as ThumbnailTextPosition })
+                    }
+                    items={TEXT_POSITION_OPTIONS}
+                  >
+                    <SelectTrigger id="thumb-vertical-align" className="w-full min-w-0">
+                      <SelectValue className="block! min-w-0 truncate" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TEXT_POSITION_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="flex min-h-11 items-center gap-2 sm:min-h-9">
+                  <input
+                    id="thumb-uppercase"
+                    type="checkbox"
+                    checked={uppercase}
+                    onChange={(event) => setConfig({ ...config, uppercase: event.target.checked })}
+                    className="size-4 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                  <FieldLabel htmlFor="thumb-uppercase" hint="Desenha título e subtítulo em MAIÚSCULAS, sem alterar o texto digitado.">Caixa alta</FieldLabel>
+                </div>
+                <div className="flex min-h-11 items-center gap-2 sm:min-h-9">
+                  <input
+                    id="thumb-shadow"
+                    type="checkbox"
+                    checked={shadow}
+                    onChange={(event) => setConfig({ ...config, shadow: event.target.checked })}
+                    className="size-4 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                  <FieldLabel htmlFor="thumb-shadow" hint="Sombra suave atrás do texto para separá-lo da imagem de fundo.">Sombra</FieldLabel>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <FieldLabel htmlFor="thumb-stroke-width" hint="Espessura do contorno em pixels; 0 desliga o contorno.">Contorno (px)</FieldLabel>
+                  <Input
+                    id="thumb-stroke-width"
+                    type="number"
+                    min={0}
+                    max={40}
+                    step={1}
+                    value={stroke?.width ?? 0}
+                    onChange={(event) => {
+                      const raw = Number(event.target.value)
+                      if (!Number.isFinite(raw)) return
+                      const width = Math.min(40, Math.max(0, raw))
+                      setConfig({
+                        ...config,
+                        stroke: width > 0 ? { width, color: stroke?.color ?? '#000000' } : null
+                      })
+                    }}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <FieldLabel htmlFor="thumb-stroke-color" hint="Cor do contorno; só vale com largura maior que 0.">Cor do contorno</FieldLabel>
+                  <Input
+                    id="thumb-stroke-color"
+                    type="color"
+                    value={stroke?.color ?? '#000000'}
+                    disabled={!hasStroke}
+                    onChange={(event) =>
+                      setConfig({
+                        ...config,
+                        stroke: { width: stroke?.width ?? 0, color: event.target.value }
+                      })
+                    }
+                  />
+                </div>
               </div>
             </div>
             <div className="space-y-1">
