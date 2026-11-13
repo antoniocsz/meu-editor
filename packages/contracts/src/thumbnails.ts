@@ -17,6 +17,86 @@ export const THUMBNAIL_PROMPT_MAX_CHARS = 8000
 export const THUMBNAIL_IDEA_MAX_CHARS = 2000
 export const THUMBNAIL_FEEDBACK_MAX_CHARS = 1000
 
+/**
+ * Famílias tipográficas do editor. `sans`/`serif`/`mono` usam stack do sistema;
+ * `bebas`/`anton`/`archivo` vêm do `next/font` (variáveis CSS `--font-*` no `<html>`).
+ */
+export const THUMBNAIL_FONT_FAMILIES = [
+  'sans',
+  'serif',
+  'mono',
+  'bebas',
+  'anton',
+  'archivo'
+] as const
+
+export type ThumbnailFontFamily = (typeof THUMBNAIL_FONT_FAMILIES)[number]
+
+/** Rótulos dos controles, na mesma ordem de `THUMBNAIL_FONT_FAMILIES`. */
+export const THUMBNAIL_FONT_FAMILY_LABELS = {
+  sans: 'Sans (sistema)',
+  serif: 'Serif (sistema)',
+  mono: 'Mono (sistema)',
+  bebas: 'Bebas Neue',
+  anton: 'Anton',
+  archivo: 'Archivo Black'
+} as const satisfies Record<ThumbnailFontFamily, string>
+
+/**
+ * Pesos aceitos pelo config. As famílias display (Bebas/Anton/Archivo) só têm o 400
+ * real: o canvas mantém o peso 400 nelas e não tenta sintetizar negrito.
+ */
+export const THUMBNAIL_FONT_WEIGHTS = [400, 600, 700, 900] as const
+
+export type ThumbnailFontWeight = (typeof THUMBNAIL_FONT_WEIGHTS)[number]
+
+export const THUMBNAIL_TEXT_ALIGNS = ['left', 'center'] as const
+
+export type ThumbnailTextAlign = (typeof THUMBNAIL_TEXT_ALIGNS)[number]
+
+export const THUMBNAIL_TEXT_POSITIONS = ['top', 'center', 'bottom'] as const
+
+export type ThumbnailTextPosition = (typeof THUMBNAIL_TEXT_POSITIONS)[number]
+
+export interface ThumbnailTextStroke {
+  width: number
+  color: string
+}
+
+export interface ThumbnailTextDefaults {
+  fontFamily: ThumbnailFontFamily
+  fontWeight: ThumbnailFontWeight
+  uppercase: boolean
+  align: ThumbnailTextAlign
+  verticalAlign: ThumbnailTextPosition
+  lineHeight: number
+  shadow: boolean
+  stroke: ThumbnailTextStroke | null
+}
+
+/**
+ * Defaults do texto compartilhados pelo canvas e pela UI. Configs salvas antes da
+ * tipografia não têm esses campos e o canvas cai exatamente neles.
+ */
+export const THUMBNAIL_TEXT_DEFAULTS = {
+  fontFamily: 'sans',
+  fontWeight: 700,
+  uppercase: false,
+  align: 'left',
+  verticalAlign: 'bottom',
+  lineHeight: 1.05,
+  shadow: true,
+  stroke: null
+} as const satisfies ThumbnailTextDefaults
+
+const ThumbnailTextStrokeSchema = Type.Object(
+  {
+    width: Type.Number({ minimum: 0, maximum: 40 }),
+    color: Type.String()
+  },
+  { additionalProperties: false }
+)
+
 export const ThumbnailConfigSchema = Type.Object(
   {
     backgroundAssetId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
@@ -27,7 +107,24 @@ export const ThumbnailConfigSchema = Type.Object(
     subtitleColor: Type.Optional(Type.String()),
     titleSize: Type.Optional(Type.Number({ minimum: 8, maximum: 200 })),
     subtitleSize: Type.Optional(Type.Number({ minimum: 8, maximum: 160 })),
-    overlay: Type.Optional(Type.Number({ minimum: 0, maximum: 0.9 }))
+    overlay: Type.Optional(Type.Number({ minimum: 0, maximum: 0.9 })),
+    fontFamily: Type.Optional(
+      Type.Union(THUMBNAIL_FONT_FAMILIES.map((family) => Type.Literal(family)))
+    ),
+    fontWeight: Type.Optional(
+      Type.Union(THUMBNAIL_FONT_WEIGHTS.map((weight) => Type.Literal(weight)))
+    ),
+    uppercase: Type.Optional(Type.Boolean()),
+    align: Type.Optional(
+      Type.Union(THUMBNAIL_TEXT_ALIGNS.map((align) => Type.Literal(align)))
+    ),
+    verticalAlign: Type.Optional(
+      Type.Union(THUMBNAIL_TEXT_POSITIONS.map((position) => Type.Literal(position)))
+    ),
+    /** Multiplicador do tamanho da fonte para avançar as linhas (1.05 = padrão). */
+    lineHeight: Type.Optional(Type.Number({ minimum: 0.8, maximum: 2 })),
+    shadow: Type.Optional(Type.Boolean()),
+    stroke: Type.Optional(Type.Union([ThumbnailTextStrokeSchema, Type.Null()]))
   },
   { additionalProperties: false }
 )
