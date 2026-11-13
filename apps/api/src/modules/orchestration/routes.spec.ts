@@ -272,6 +272,24 @@ describe('agente assíncrono (spawn)', () => {
     expect(Date.now() - started).toBeLessThan(5_000)
   })
 
+  it(
+    'fecha o stdin do filho e ainda captura o stdout',
+    async () => {
+      // Filho que só termina ao receber EOF no stdin (como o `opencode run`).
+      // Com stdin em pipe, ele ficaria preso até o timeout.
+      const started = Date.now()
+      const result = await runAgentProcess({
+        bin: process.execPath,
+        args: ['-e', "process.stdout.write('stdout-vivo\\n'); process.stdin.resume()"],
+        timeoutMs: 10_000
+      })
+
+      expect(result).toEqual({ output: 'stdout-vivo', error: null })
+      expect(Date.now() - started).toBeLessThan(5_000)
+    },
+    15_000
+  )
+
   it('não compartilha a saída entre chamadas concorrentes', async () => {
     const [lento, rapido] = await Promise.all([
       runAgentProcess({ bin: process.execPath, args: slowChild(300, 'lento'), timeoutMs: 10_000 }),

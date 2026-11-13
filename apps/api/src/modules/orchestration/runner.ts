@@ -196,7 +196,10 @@ export function runAgentProcess(input: AgentProcessInput): Promise<AgentRunnerOu
     const child = spawn(input.bin, input.args, {
       cwd: projectRoot(),
       shell: false,
-      env: safeEnv()
+      env: safeEnv(),
+      // stdin ignorado porque o CLI espera EOF para responder (com pipe ele fica parado).
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true
     })
 
     const stdout: Buffer[] = []
