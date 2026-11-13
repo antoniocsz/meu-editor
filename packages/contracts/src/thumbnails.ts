@@ -6,6 +6,17 @@ import type { ImageProviderId } from './providers'
 export const THUMBNAIL_WIDTH = 1280
 export const THUMBNAIL_HEIGHT = 720
 
+/**
+ * Teto do prompt visual (explícito ou vindo do agente). Espelha o `MAX_PROMPT_CHARS` do runner:
+ * o texto entra inteiro no pedido ao agente e no payload do provider, então os dois precisam
+ * concordar. `@saas/contracts` não pode importar de `apps/api`, por isso o valor é replicado.
+ */
+export const THUMBNAIL_PROMPT_MAX_CHARS = 8000
+
+/** Briefing e feedback são curtos de propósito: entram inteiros no pedido do agente. */
+export const THUMBNAIL_IDEA_MAX_CHARS = 2000
+export const THUMBNAIL_FEEDBACK_MAX_CHARS = 1000
+
 export const ThumbnailConfigSchema = Type.Object(
   {
     backgroundAssetId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
@@ -58,7 +69,9 @@ const AGENT_MODEL_IDS = Object.keys(AGENT_MODELS) as AgentModel[]
 
 export const ThumbnailArtInputSchema = Type.Object(
   {
-    idea: Type.Optional(Type.String({ maxLength: 2000 })),
+    idea: Type.Optional(Type.String({ maxLength: THUMBNAIL_IDEA_MAX_CHARS })),
+    /** Prompt visual pronto: quando presente, o `/art` não chama o agente. */
+    prompt: Type.Optional(Type.String({ maxLength: THUMBNAIL_PROMPT_MAX_CHARS })),
     provider: Type.Union(IMAGE_PROVIDER_IDS.map((provider) => Type.Literal(provider))),
     model: Type.Optional(Type.Union(AGENT_MODEL_IDS.map((model) => Type.Literal(model)))),
     width: Type.Optional(
@@ -73,12 +86,35 @@ export const ThumbnailArtInputSchema = Type.Object(
 
 export type ThumbnailArtInput = Static<typeof ThumbnailArtInputSchema>
 
+/**
+ * Entrada do endpoint só-prompt: sem `prompt` gera do zero a partir do briefing (`idea` ou
+ * título); com `prompt` + `feedback` revisa o prompt anterior aplicando o feedback.
+ */
+export const ThumbnailPromptInputSchema = Type.Object(
+  {
+    idea: Type.Optional(Type.String({ maxLength: THUMBNAIL_IDEA_MAX_CHARS })),
+    prompt: Type.Optional(Type.String({ maxLength: THUMBNAIL_PROMPT_MAX_CHARS })),
+    feedback: Type.Optional(Type.String({ maxLength: THUMBNAIL_FEEDBACK_MAX_CHARS })),
+    model: Type.Optional(Type.Union(AGENT_MODEL_IDS.map((model) => Type.Literal(model))))
+  },
+  { additionalProperties: false }
+)
+
+export type ThumbnailPromptInput = Static<typeof ThumbnailPromptInputSchema>
+
+/** Resposta 200 do endpoint de prompt: o visual revisado e o run auditado. */
+export interface ThumbnailPromptResult {
+  prompt: string
+  runId: string
+}
+
 export interface ThumbnailArtResult {
   status: 'done' | 'unsupported' | 'error'
   provider: ImageProviderId
   assetId?: string
-  /** Prompt visual produzido pelo agente. */
+  /** Prompt visual usado pelo provider: veio do agente ou foi escrito pelo usuário. */
   prompt?: string
+  /** Run do agente; ausente quando o `/art` recebeu `prompt` explícito. */
   runId?: string
   /** Custo da imagem em USD, quando o provider informa. */
   costUsd?: number

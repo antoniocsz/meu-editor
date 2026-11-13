@@ -5,7 +5,7 @@ import path from 'node:path'
 import type { FastifyInstance } from 'fastify'
 import { buildApp } from '../../server'
 import { openDb } from '../../storage'
-import { buildArtDirectorRequest, extractVisualPrompt } from './thumbnails-art'
+import { buildArtDirectorRequest, buildPromptRequest, extractVisualPrompt } from './thumbnails-art'
 
 const BRIEFING = 'fundo escuro com nevoa e luz lateral'
 
@@ -49,6 +49,40 @@ describe('pedido ao agente de arte', () => {
     expect(prompt).toContain('Sem briefing visual: componha o restante livremente')
     expect(prompt).toContain('sem acrescentar assunto que o título não peça')
     expect(prompt).not.toContain('arte de fundo para thumbnail, sem texto')
+  })
+})
+
+describe('pedido do endpoint de prompt (do zero vs refine)', () => {
+  const PREVIOUS = 'dark background with fog, side light, no text, no letters, no watermark, no logos'
+
+  it('gera do zero quando não há prompt anterior', () => {
+    const request = buildPromptRequest({ title: 'Vídeo de teste', format: 'video', idea: BRIEFING })
+
+    expect(request).toBe(
+      buildArtDirectorRequest({ title: 'Vídeo de teste', format: 'video', idea: BRIEFING })
+    )
+  })
+
+  it('refine usa o prompt anterior como base e o feedback como única mudança pedida', () => {
+    const request = buildPromptRequest({
+      title: 'Vídeo de teste',
+      format: 'video',
+      prompt: PREVIOUS,
+      feedback: 'menos névoa e personagem à direita'
+    })
+
+    expect(request).toContain(
+      `Prompt visual anterior (esta é a base; preserve os elementos que o feedback não pede para mudar): "${PREVIOUS}"`
+    )
+    expect(request).toContain(
+      'Feedback do usuário (aplique exatamente este pedido): "menos névoa e personagem à direita"'
+    )
+    expect(request).toContain('aplicando somente o que o feedback pede')
+    expect(request).toContain('não acrescente elementos novos')
+    expect(request).toContain('no text, no letters, no watermark, no logos')
+    expect(request).toContain('Responda no formato CONCEITO / PROMPT / TEXTO NA IMAGEM')
+    // O modo refine parte do prompt anterior, não do briefing.
+    expect(request).not.toContain('Briefing do usuário')
   })
 })
 
@@ -153,5 +187,36 @@ describe('thumbnail art (agente + provider)', () => {
       payload: { provider: 'manual' }
     })
     expect(res.statusCode).toBe(404)
+  })
+
+  it('usa o prompt explícito no provider sem rodar o agente', async () => {
+    const runsBefore = await app.inject({
+      method: 'GET',
+      url: `/api/agent-runs?contentId=${contentId}`
+    })
+    const explicit = 'dark background with fog, no text, no letters, no watermark, no logos'
+
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/contents/${contentId}/thumbnails/art`,
+      payload: { provider: 'manual', prompt: explicit, width: 1280, height: 720 }
+    })
+
+    expect(res.statusCode).toBe(201)
+    const body = res.json()
+    expect(body.status).toBe('done')
+    expect(body.prompt).toBe(explicit)
+    // Sem agente não há run; o prompt foi direto para o provider.
+    expect(body.runId).toBeUndefined()
+    expect(body.assetId).toBeTruthy()
+
+    const runsAfter = await app.inject({
+      method: 'GET',
+      url: `/api/agent-runs?contentId=${contentId}`
+    })
+    expect(runsAfter.json()).toHaveLength(runsBefore.json().length)
+
+    const file = await app.inject({ method: 'GET', url: `/api/assets/${body.assetId}/file` })
+    expect(file.body).toContain('dark background with fog')
   })
 })

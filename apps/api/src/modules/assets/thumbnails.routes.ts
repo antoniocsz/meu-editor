@@ -2,8 +2,11 @@ import type { FastifyInstance } from 'fastify'
 import {
   ThumbnailArtInputSchema,
   ThumbnailInputSchema,
+  ThumbnailPromptInputSchema,
   type ThumbnailArtInput,
-  type ThumbnailInput
+  type ThumbnailInput,
+  type ThumbnailPromptInput,
+  type ThumbnailPromptResult
 } from '@saas/contracts'
 import type { Db } from '../../storage'
 import {
@@ -13,7 +16,7 @@ import {
   listThumbnails,
   updateThumbnail
 } from './thumbnails'
-import { generateThumbnailArt } from './thumbnails-art'
+import { generateArtPrompt, generateThumbnailArt } from './thumbnails-art'
 
 const patchBody = { ...ThumbnailInputSchema, minProperties: 1 }
 
@@ -39,6 +42,24 @@ export function registerThumbnailRoutes(app: FastifyInstance, db: Db) {
       const result = await generateThumbnailArt(db, req.params.contentId, req.body)
       reply.code(result.status === 'done' ? 201 : result.status === 'unsupported' ? 501 : 502)
       return result
+    }
+  )
+  app.post<{ Params: ContentParams; Body: ThumbnailPromptInput }>(
+    '/api/contents/:contentId/thumbnails/art/prompt',
+    { schema: { body: ThumbnailPromptInputSchema } },
+    async (req, reply) => {
+      const { prompt, feedback } = req.body
+      if (prompt?.trim() && !feedback?.trim()) {
+        reply.code(400)
+        return { error: 'informe feedback para refinar' }
+      }
+
+      const outcome = await generateArtPrompt(db, req.params.contentId, req.body)
+      if (outcome.status === 'error') {
+        reply.code(502)
+        return { error: outcome.message }
+      }
+      return { prompt: outcome.prompt, runId: outcome.runId } satisfies ThumbnailPromptResult
     }
   )
 
