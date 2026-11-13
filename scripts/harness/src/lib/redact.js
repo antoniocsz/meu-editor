@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { execFileSync } from 'node:child_process'
 
 const TOKEN_RES = [
   /\bsk-[A-Za-z0-9_-]{16,}\b/g,
@@ -76,8 +77,33 @@ const LOCKFILES = new Set([
 const isEnvFile = (name) => /^\.env(\..+)?$/.test(name)
 const isTextFile = (name) => TEXT_EXT.has(path.extname(name)) || isEnvFile(name)
 
+/**
+ * Caminhos que o gate deve varrer: versionados + não ignorados. O `.env` local
+ * é gitignored, então fica de fora mesmo existindo no disco.
+ * Sem repositório git (ou git indisponível) retorna null → varre tudo.
+ */
+function visibleFiles(root) {
+  let out
+  try {
+    out = execFileSync('git', ['ls-files', '-z', '-c', '-o', '--exclude-standard'], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 32 * 1024 * 1024
+    })
+  } catch {
+    return null
+  }
+  const files = out
+    .split('\0')
+    .filter(Boolean)
+    .map((file) => file.replace(/\\/g, '/'))
+  return new Set(files)
+}
+
 export function scanSecrets(root) {
   const findings = []
+  const visible = visibleFiles(root)
 
   const walk = (dir) => {
     if (!fs.existsSync(dir)) return
@@ -90,6 +116,7 @@ export function scanSecrets(root) {
         walk(full)
         continue
       }
+      if (visible && !visible.has(rel)) continue
       if (!isTextFile(entry.name)) continue
       if (LOCKFILES.has(entry.name) || /\.(lock|map)$/i.test(entry.name)) continue
 

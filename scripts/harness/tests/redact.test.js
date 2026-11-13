@@ -5,7 +5,7 @@ import path from 'node:path'
 import { redact, scanSecrets } from '../src/lib/redact.js'
 import { runGates } from '../src/lib/gates.js'
 import { sessionEnd } from '../src/lib/memory.js'
-import { tmpdir, write } from './helpers.js'
+import { tmpdir, write, gitInit } from './helpers.js'
 
 const FAKE_SK = 'sk-' + 'abcdefghijklmnop1234'
 const FAKE_JWT =
@@ -25,7 +25,7 @@ test('redact: mascara chaves, env e bearer preservando prefixo', () => {
   assert.match(out, /Bearer \[REDACTED\]/)
 })
 
-test('scanSecrets: pega .env, arquivo com "lock" no nome e diretório de testes', () => {
+test('scanSecrets: sem git varre tudo (fallback): .env, "lock" e diretório de testes', () => {
   const root = tmpdir()
   write(root, '.env', 'DB_PASSWORD=' + 'supersecreto123' + '\n')
   write(root, 'src/blocklist.ts', 'export const x = "' + FAKE_SK + '"\n')
@@ -40,6 +40,32 @@ test('scanSecrets: pega .env, arquivo com "lock" no nome e diretório de testes'
 
   const results = runGates(root, ['secrets'])
   assert.equal(results[0].status, 'failed')
+})
+
+test('scanSecrets: arquivo gitignored (.env) não gera finding', () => {
+  const root = tmpdir()
+  write(root, '.gitignore', '.env\n')
+  write(root, '.env', 'DB_PASSWORD=' + 'supersecreto123' + '\n')
+  write(root, 'src/index.js', 'export const ok = true\n')
+  gitInit(root)
+
+  assert.deepEqual(scanSecrets(root), [])
+  assert.equal(runGates(root, ['secrets'])[0].status, 'passed')
+})
+
+test('scanSecrets: versionado e novo não ignorado com o mesmo padrão geram finding', () => {
+  const root = tmpdir()
+  write(root, '.gitignore', '.env\n')
+  write(root, 'src/commitado.ts', 'DB_PASSWORD=' + 'supersecreto123' + '\n')
+  gitInit(root)
+  write(root, 'src/novo.ts', 'DATABASE_URL=' + 'postgres://user:senha123@host/db\n')
+  write(root, '.env', 'DB_PASSWORD=' + 'supersecreto123' + '\n')
+
+  const joined = scanSecrets(root).join('\n')
+  assert.match(joined, /commitado\.ts:1/)
+  assert.match(joined, /novo\.ts:1/)
+  assert.ok(!joined.includes('.env'), 'arquivo ignorado não pode aparecer')
+  assert.equal(runGates(root, ['secrets'])[0].status, 'failed')
 })
 
 test('gate secrets: passa em repositório limpo e não flagra exemplos', () => {

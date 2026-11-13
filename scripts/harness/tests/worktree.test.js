@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { init } from '../src/init.js'
-import { startTask } from '../src/lib/pipeline.js'
+import { startTask, finishTask } from '../src/lib/pipeline.js'
 import {
   startWorktree,
   finishWorktree,
@@ -179,4 +179,50 @@ test('worktree: finish limpa mesmo com node_modules e arquivo gerado', async () 
   assert.equal(listWorktrees(root).length, 0)
   const branches = execFileSync('git', ['branch', '--list', 'task/01-*'], { cwd: root, encoding: 'utf8' })
   assert.equal(branches.trim(), '', 'branch órfã deveria ser removida')
+})
+
+test('worktree: build que reescreve next-env.d.ts não reprova o escopo', async () => {
+  const root = path.join(tmpdir(), 'worktree-gerado')
+  await init([root, '--profile', 'script', '--git'])
+  write(root, 'apps/web/next-env.d.ts', '/// <reference types="next" />\n')
+  commitAll(root, 'chore: next-env versionado')
+
+  fs.mkdirSync(path.join(root, 'tasks', 'queue'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'tasks', 'queue', '01-gerado.md'), scopedTask('Gerado', ['src/main.js']))
+  assert.equal(startTask(root, '01').ok, true)
+
+  const started = startWorktree(root, '01')
+  fs.appendFileSync(path.join(started.dir, 'src', 'main.js'), '// ajuste da task\n')
+  // Build roda antes do finish e deixa o arquivo gerado sujo na worktree;
+  // o commit automático do finish não pode reprovar o escopo por causa dele.
+  fs.writeFileSync(
+    path.join(started.dir, 'apps', 'web', 'next-env.d.ts'),
+    '/// <reference types="next" />\n// reescrito pelo build\n'
+  )
+
+  const res = finishWorktree(root, '01', { skipGates: true })
+  assert.equal(res.finished.ok, true)
+  assert.ok(!fs.existsSync(started.dir), 'worktree deveria ter sido removida')
+  assert.ok(fs.existsSync(path.join(root, 'tasks', 'done', '01-gerado.md')))
+})
+
+test('finish: next-env.d.ts reescrito pelo build não conta como fora do escopo', async () => {
+  const root = path.join(tmpdir(), 'pipeline-gerado')
+  await init([root, '--profile', 'script', '--git'])
+  write(root, 'apps/web/next-env.d.ts', '/// <reference types="next" />\n')
+  commitAll(root, 'chore: next-env versionado')
+
+  fs.mkdirSync(path.join(root, 'tasks', 'queue'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'tasks', 'queue', '01-gerado.md'), scopedTask('Gerado', ['src/main.js']))
+  assert.equal(startTask(root, '01').ok, true)
+
+  fs.appendFileSync(path.join(root, 'src', 'main.js'), '// ajuste da task\n')
+  fs.writeFileSync(
+    path.join(root, 'apps', 'web', 'next-env.d.ts'),
+    '/// <reference types="next" />\n// reescrito pelo build\n'
+  )
+
+  const res = finishTask(root, '01')
+  assert.equal(res.ok, true)
+  assert.ok(fs.existsSync(path.join(root, 'tasks', 'done', '01-gerado.md')))
 })

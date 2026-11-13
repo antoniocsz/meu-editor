@@ -51,3 +51,49 @@ test('copyDir: renderAll preserva binário byte a byte', () => {
   copyDir(src, dest, { renderAll: true, vars: { NAME: 'x' } })
   assert.deepEqual(fs.readFileSync(path.join(dest, 'img.bin')), bytes)
 })
+
+const repoRoot = path.join(import.meta.dirname, '..', '..', '..')
+const templateClient = path.join(
+  repoRoot,
+  'scripts',
+  'harness',
+  'templates',
+  'project',
+  'web',
+  'packages',
+  'api-client',
+  'src',
+  'index.ts'
+)
+const realClient = path.join(repoRoot, 'packages', 'api-client', 'src', 'index.ts')
+
+const METHODS = ['get', 'post', 'put', 'patch', 'delete', 'upload']
+
+// Compara a superfície (sem comentários/indentação) para o template não ficar
+// para trás quando o pacote real evolui.
+const normalize = (src) =>
+  src
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter((line) => line && !line.startsWith('//'))
+    .join('\n')
+
+test('template api-client: timeout por chamada, igual ao pacote real', () => {
+  const tpl = fs.readFileSync(templateClient, 'utf8')
+  assert.match(tpl, /export interface ApiRequestOptions/)
+  assert.match(tpl, /timeoutMs\?: number/)
+  assert.match(tpl, /AbortSignal\.timeout\(timeoutMs\)/)
+
+  for (const method of METHODS) {
+    assert.match(
+      tpl,
+      new RegExp(`^[ \\t]{2,}${method}: <T>\\([^)]*requestOptions\\?: ApiRequestOptions\\)`, 'm'),
+      `${method} do template deve aceitar ApiRequestOptions`
+    )
+  }
+
+  if (fs.existsSync(realClient)) {
+    const real = fs.readFileSync(realClient, 'utf8')
+    assert.equal(normalize(tpl), normalize(real), 'template deve acompanhar o pacote real')
+  }
+})

@@ -8,6 +8,13 @@ import { resolveConfig } from './config.js'
 import { runGates, firstFailure } from './gates.js'
 import { withLock } from './lock.js'
 
+// Arquivo gerado pelo `next build` (reescrito a cada build e versionado):
+// nunca conta como mudança de escopo — o build de um gate não pode reprovar
+// o merge de uma task que não tocou nele.
+const GENERATED_FILE_RE = /(^|\/)next-env\.d\.ts$/
+
+export const isGeneratedFile = (file) => GENERATED_FILE_RE.test(norm(file))
+
 export function startTask(root, arg) {
   return withLock(root, () => startTaskUnlocked(root, arg))
 }
@@ -202,7 +209,9 @@ function finishTaskUnlocked(root, arg, opts = {}) {
       '.worktrees/',
       '.tmp/'
     ]
-    const changed = [...new Set([...modifiedFiles(root), ...ownFilesSince(root, startHead, name)])]
+    const changed = [
+      ...new Set([...modifiedFiles(root), ...ownFilesSince(root, startHead, name)])
+    ].filter((file) => !isGeneratedFile(file))
     const out = outOfScopeFromFiles(changed, baseline, allowedScopes)
     if (out.length > 0) {
       const db = tryOpenDb(root)

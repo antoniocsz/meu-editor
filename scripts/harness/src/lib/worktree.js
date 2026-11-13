@@ -5,7 +5,7 @@ import { activeDir, queueDir, resolveTaskName, norm, parseTask } from './tasks.j
 import { resolveConfig } from './config.js'
 import { runGates, firstFailure } from './gates.js'
 import { tryOpenDb, logEvent } from './db.js'
-import { finishTask, parseBaseline } from './pipeline.js'
+import { finishTask, parseBaseline, isGeneratedFile } from './pipeline.js'
 import { diffNames, outOfScopeFromFiles } from './git.js'
 import { withLock } from './lock.js'
 import { commitForTask, normalizeCommitType } from './commits.js'
@@ -211,13 +211,11 @@ function finishWorktreeUnlocked(root, arg, opts = {}) {
       scopeBase = git(wt, ['merge-base', base, 'HEAD']).trim() || base
     } catch {}
     const taskBaseline = parseBaseline(taskMeta)
-    const out = outOfScopeFromFiles(diffNames(wt, scopeBase, 'HEAD'), taskBaseline, [
-      ...taskMeta.scope,
-      'context/',
-      'tasks/',
-      '.worktrees/',
-      '.tmp/'
-    ])
+    const out = outOfScopeFromFiles(
+      diffNames(wt, scopeBase, 'HEAD').filter((file) => !isGeneratedFile(file)),
+      taskBaseline,
+      [...taskMeta.scope, 'context/', 'tasks/', '.worktrees/', '.tmp/']
+    )
     if (out.length > 0) {
       throw new Error(
         `fora do escopo na worktree (merge bloqueado):\n  ${out.join('\n  ')}\n` +
