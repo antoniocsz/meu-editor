@@ -176,7 +176,9 @@ export const ThumbnailArtInputSchema = Type.Object(
     ),
     height: Type.Optional(
       Type.Integer({ minimum: 64, maximum: 4096, default: THUMBNAIL_HEIGHT })
-    )
+    ),
+    /** Asset de imagem enviado ao agente (anexo) e ao provider (`input_references`). */
+    referenceAssetId: Type.Optional(Type.Union([Type.String(), Type.Null()]))
   },
   { additionalProperties: false }
 )
@@ -192,7 +194,9 @@ export const ThumbnailPromptInputSchema = Type.Object(
     idea: Type.Optional(Type.String({ maxLength: THUMBNAIL_IDEA_MAX_CHARS })),
     prompt: Type.Optional(Type.String({ maxLength: THUMBNAIL_PROMPT_MAX_CHARS })),
     feedback: Type.Optional(Type.String({ maxLength: THUMBNAIL_FEEDBACK_MAX_CHARS })),
-    model: Type.Optional(Type.Union(AGENT_MODEL_IDS.map((model) => Type.Literal(model))))
+    model: Type.Optional(Type.Union(AGENT_MODEL_IDS.map((model) => Type.Literal(model)))),
+    /** Imagem que o agente precisa olhar para escrever o prompt (anexo multimodal). */
+    referenceAssetId: Type.Optional(Type.Union([Type.String(), Type.Null()]))
   },
   { additionalProperties: false }
 )

@@ -10,6 +10,11 @@ export interface AgentRunnerInput {
   model: AgentModel
   /** Contexto read-only da edição; entra no prompt mas nunca no histórico. */
   context?: string
+  /**
+   * Caminhos absolutos de imagens anexadas (`--file`). O anexo vai junto na mensagem; o
+   * modelo precisa ser multimodal para enxergá-lo.
+   */
+  attachments?: string[]
 }
 
 export interface AgentRunnerOutput {
@@ -26,6 +31,9 @@ export const AGENT_TIMEOUT_MS = 180_000
 
 /** Equivalente ao antigo `maxBuffer` do `spawnSync`. */
 const MAX_AGENT_OUTPUT_BYTES = 10 * 1024 * 1024
+
+/** Teto defensivo de anexos por execução; o MVP usa uma referência. */
+export const MAX_AGENT_ATTACHMENTS = 4
 
 const NO_TOOLS_RULE =
   'Não use ferramentas (read/write/bash/web). Responda apenas com o conteúdo solicitado, ' +
@@ -251,6 +259,33 @@ export function runAgentProcess(input: AgentProcessInput): Promise<AgentRunnerOu
   })
 }
 
+/**
+ * Monta os argumentos do `opencode run`: flags, um `--file <caminho>` por anexo e o prompt
+ * como último argumento posicional. Sem anexo a lista é exatamente a de antes.
+ */
+export function buildAgentArgs(input: {
+  model: AgentModel
+  prompt: string
+  attachments?: string[] | undefined
+}): string[] {
+  const attachments = (input.attachments ?? [])
+    .map((file) => file.trim())
+    .filter(Boolean)
+    .slice(0, MAX_AGENT_ATTACHMENTS)
+
+  return [
+    'run',
+    '--agent',
+    'content-writer',
+    '--model',
+    AGENT_MODELS[input.model],
+    '--format',
+    'json',
+    ...attachments.flatMap((file) => ['--file', file]),
+    input.prompt
+  ]
+}
+
 export async function runAgent(input: AgentRunnerInput): Promise<AgentRunnerOutput> {
   if (!input.prompt.trim()) return { output: '', error: 'prompt vazio' }
   if (input.prompt.length > MAX_PROMPT_CHARS) {
@@ -270,16 +305,11 @@ export async function runAgent(input: AgentRunnerInput): Promise<AgentRunnerOutp
 
   return runAgentProcess({
     bin: resolveOpencodeBin(),
-    args: [
-      'run',
-      '--agent',
-      'content-writer',
-      '--model',
-      AGENT_MODELS[input.model],
-      '--format',
-      'json',
-      fullPrompt
-    ],
+    args: buildAgentArgs({
+      model: input.model,
+      prompt: fullPrompt,
+      attachments: input.attachments
+    }),
     timeoutMs: AGENT_TIMEOUT_MS
   })
 }

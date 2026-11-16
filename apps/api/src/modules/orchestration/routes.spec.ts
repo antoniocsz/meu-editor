@@ -185,6 +185,52 @@ describe('prompt completo', () => {
   })
 })
 
+describe('argumentos do agente (anexos)', () => {
+  const BASE = [
+    'run',
+    '--agent',
+    'content-writer',
+    '--model',
+    'opencode-go/glm-5.3-flash',
+    '--format',
+    'json'
+  ]
+
+  it('não inclui --file quando não há anexo', async () => {
+    const { buildAgentArgs } = await import('./runner')
+    const args = buildAgentArgs({ model: 'glm-5.3-flash', prompt: 'pedido' })
+
+    expect(args).toEqual([...BASE, 'pedido'])
+    expect(args).not.toContain('--file')
+  })
+
+  it('acrescenta --file por anexo e mantém o prompt como último argumento', async () => {
+    const { buildAgentArgs } = await import('./runner')
+    const args = buildAgentArgs({
+      model: 'glm-5.3-flash',
+      prompt: 'pedido',
+      attachments: ['C:/dados/referencia.png']
+    })
+
+    expect(args.slice(0, BASE.length)).toEqual(BASE)
+    expect(args.slice(BASE.length, -1)).toEqual(['--file', 'C:/dados/referencia.png'])
+    expect(args.at(-1)).toBe('pedido')
+  })
+
+  it('limita a quantidade de anexos por execução', async () => {
+    const { buildAgentArgs, MAX_AGENT_ATTACHMENTS } = await import('./runner')
+    const args = buildAgentArgs({
+      model: 'glm-5.3-flash',
+      prompt: 'pedido',
+      attachments: ['a', 'b', 'c', 'd', 'e']
+    })
+
+    expect(MAX_AGENT_ATTACHMENTS).toBe(4)
+    expect(args.filter((arg) => arg === '--file')).toHaveLength(MAX_AGENT_ATTACHMENTS)
+    expect(args).not.toContain('e')
+  })
+})
+
 describe('runner safety', () => {
   it('não herda chaves de provider no ambiente do agente', async () => {
     const { safeEnv } = await import('./runner')

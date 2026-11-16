@@ -1,4 +1,11 @@
-import { NotFoundError, THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH } from '@saas/contracts'
+import fs from 'node:fs'
+import path from 'node:path'
+import {
+  IMAGE_REFERENCE_MAX_BYTES,
+  NotFoundError,
+  THUMBNAIL_HEIGHT,
+  THUMBNAIL_WIDTH
+} from '@saas/contracts'
 import type {
   AgentModel,
   ThumbnailArtInput,
@@ -6,10 +13,11 @@ import type {
   ThumbnailPromptInput,
   ThumbnailPromptResult
 } from '@saas/contracts'
-import type { Db } from '../../storage'
+import { assetFilePath, assetsRoot, type Db } from '../../storage'
 import { createAgentRun } from '../orchestration/repository'
 import { runAgent } from '../orchestration/runner'
 import { generateImage } from '../providers/image-providers'
+import { getAsset, getAssetFile } from './repository'
 
 type ContentRow = { title: string; format: string }
 
@@ -50,10 +58,65 @@ const REFINE_RULE =
   'paleta, iluminação, enquadramento ou estilo que o feedback não mencione, e não acrescente ' +
   'elementos novos. Mantenha o prompt em inglês.'
 
+/** O anexo só vira referência se o pedido disser isso: o agente precisa olhar a imagem. */
+const REFERENCE_RULE =
+  'Há uma imagem anexada nesta mensagem: ela é a referência visual. Olhe a imagem e descreva no ' +
+  'PROMPT o que deve ser preservado (objeto, personagem, estilo, paleta), sem trocar esses ' +
+  'elementos por equivalentes genéricos.'
+
+/** A mensagem de erro é lida no editor: mostra o limite no mesmo formato da UI. */
+const REFERENCE_MAX_LABEL = `${IMAGE_REFERENCE_MAX_BYTES / (1024 * 1024)} MB`
+
 export interface ArtDirectorRequestInput {
   title: string
   format: string
   idea?: string | undefined
+  /** Com anexo, o pedido precisa instruir o modelo a usar a imagem como referência. */
+  hasReference?: boolean | undefined
+}
+
+/**
+ * Referência visual resolvida pelo storage. `invalid` é problema do arquivo escolhido (mime,
+ * tamanho ou ausência no disco) e vira mensagem legível **antes** de qualquer chamada externa;
+ * asset desconhecido continua `NotFoundError` (404), como no resto da API.
+ */
+export type ArtReference =
+  | { status: 'none' }
+  | { status: 'invalid'; message: string }
+  | { status: 'ready'; assetId: string; filePath: string }
+
+/** Caminho do arquivo sempre dentro do diretório de assets; `null` se o registro apontar fora. */
+function storedFilePath(fileName: string): string | null {
+  const root = path.resolve(assetsRoot())
+  const file = path.resolve(assetFilePath(fileName))
+  if (file !== root && !file.startsWith(`${root}${path.sep}`)) return null
+  return file
+}
+
+/**
+ * Resolve `referenceAssetId` para o arquivo real do asset. O caminho vem do storage, nunca do
+ * cliente, e o arquivo é validado aqui para não gastar rodada de agente nem chamada de provider.
+ */
+export function resolveArtReference(db: Db, referenceAssetId?: string | null): ArtReference {
+  const assetId = referenceAssetId?.trim()
+  if (!assetId) return { status: 'none' }
+
+  const asset = getAsset(db, assetId)
+  if (!asset.mime.startsWith('image/')) {
+    return {
+      status: 'invalid',
+      message: `referência precisa ser uma imagem (recebido ${asset.mime}): ${asset.name}`
+    }
+  }
+  if (asset.size > IMAGE_REFERENCE_MAX_BYTES) {
+    return { status: 'invalid', message: `referência acima de ${REFERENCE_MAX_LABEL}: ${asset.name}` }
+  }
+
+  const filePath = storedFilePath(getAssetFile(db, assetId))
+  if (!filePath || !fs.existsSync(filePath)) {
+    return { status: 'invalid', message: `arquivo da referência não encontrado: ${asset.name}` }
+  }
+  return { status: 'ready', assetId, filePath }
 }
 
 /** Título e formato são contexto secundário, nunca fonte de elementos visuais. */
@@ -79,6 +142,7 @@ export function buildArtDirectorRequest(input: ArtDirectorRequestInput): string 
 
   const lines = [heading]
   if (!idea) lines.push(BRIEFING_WITHOUT_IDEA_NOTE)
+  if (input.hasReference) lines.push(REFERENCE_RULE)
   lines.push(FIDELITY_RULE, NO_TEXT_RULE, context, OUTPUT_FORMAT_RULE)
   return lines.join('\n')
 }
@@ -99,14 +163,18 @@ export function buildPromptRequest(input: ArtPromptRequestInput): string {
   const feedback = input.feedback?.trim() ?? ''
   if (!previous || !feedback) return buildArtDirectorRequest(input)
 
-  return [
+  const lines = [
     `${REFINE_BASE_HEADING} "${previous}"`,
     `${REFINE_FEEDBACK_HEADING} "${feedback}"`,
-    REFINE_RULE,
+    REFINE_RULE
+  ]
+  if (input.hasReference) lines.push(REFERENCE_RULE)
+  lines.push(
     NO_TEXT_RULE,
     contextLine(input.title.trim(), input.format),
     OUTPUT_FORMAT_RULE
-  ].join('\n')
+  )
+  return lines.join('\n')
 }
 
 /** O agente pode responder com seções; usamos só o bloco PROMPT. */
@@ -117,11 +185,12 @@ export function extractVisualPrompt(output: string): string {
 
 /**
  * Resultado do agente de arte: o prompt pronto, ou o erro com o run que o registrou.
- * Quem chama decide o transporte (o `/art` responde 502 quando o agente falha).
+ * Quem chama decide o transporte (o `/art` responde 502 quando o agente falha). `runId` fica
+ * ausente quando a referência é recusada antes da rodada do agente.
  */
 export type ThumbnailPromptOutcome =
   | ({ status: 'done' } & ThumbnailPromptResult)
-  | { status: 'error'; runId: string; message: string }
+  | { status: 'error'; runId?: string; message: string }
 
 function findContent(db: Db, contentId: string): ContentRow {
   const content = db
@@ -136,9 +205,15 @@ async function runArtDirector(
   db: Db,
   contentId: string,
   request: string,
-  model: AgentModel
+  model: AgentModel,
+  attachments?: string[]
 ): Promise<ThumbnailPromptOutcome> {
-  const result = await runAgent({ skill: 'art-director', prompt: request, model })
+  const result = await runAgent({
+    skill: 'art-director',
+    prompt: request,
+    model,
+    ...(attachments?.length ? { attachments } : {})
+  })
   const run = createAgentRun(db, {
     contentId,
     skill: 'art-director',
@@ -165,14 +240,24 @@ export async function generateArtPrompt(
   input: ThumbnailPromptInput
 ): Promise<ThumbnailPromptOutcome> {
   const content = findContent(db, contentId)
+  const reference = resolveArtReference(db, input.referenceAssetId)
+  if (reference.status === 'invalid') return { status: 'error', message: reference.message }
+
   const request = buildPromptRequest({
     title: content.title,
     format: content.format,
     idea: input.idea,
     prompt: input.prompt,
-    feedback: input.feedback
+    feedback: input.feedback,
+    hasReference: reference.status === 'ready'
   })
-  return runArtDirector(db, contentId, request, input.model ?? DEFAULT_AGENT_MODEL)
+  return runArtDirector(
+    db,
+    contentId,
+    request,
+    input.model ?? DEFAULT_AGENT_MODEL,
+    reference.status === 'ready' ? [reference.filePath] : undefined
+  )
 }
 
 export async function generateThumbnailArt(
@@ -181,6 +266,11 @@ export async function generateThumbnailArt(
   input: ThumbnailArtInput
 ): Promise<ThumbnailArtResult> {
   const content = findContent(db, contentId)
+  const reference = resolveArtReference(db, input.referenceAssetId)
+  if (reference.status === 'invalid') {
+    return { status: 'error', provider: input.provider, message: reference.message }
+  }
+
   const explicitPrompt = input.prompt?.trim()
 
   let visualPrompt: string
@@ -192,14 +282,21 @@ export async function generateThumbnailArt(
     const request = buildArtDirectorRequest({
       title: content.title,
       format: content.format,
-      idea: input.idea
+      idea: input.idea,
+      hasReference: reference.status === 'ready'
     })
-    const outcome = await runArtDirector(db, contentId, request, input.model ?? DEFAULT_AGENT_MODEL)
+    const outcome = await runArtDirector(
+      db,
+      contentId,
+      request,
+      input.model ?? DEFAULT_AGENT_MODEL,
+      reference.status === 'ready' ? [reference.filePath] : undefined
+    )
     if (outcome.status === 'error') {
       return {
         status: 'error',
         provider: input.provider,
-        runId: outcome.runId,
+        ...(outcome.runId ? { runId: outcome.runId } : {}),
         message: outcome.message
       }
     }
@@ -214,7 +311,9 @@ export async function generateThumbnailArt(
     contentId,
     ...(title ? { name: `Arte — ${title}` } : {}),
     width: input.width ?? THUMBNAIL_WIDTH,
-    height: input.height ?? THUMBNAIL_HEIGHT
+    height: input.height ?? THUMBNAIL_HEIGHT,
+    // `manual` ignora a referência: o SVG local só desenha o prompt.
+    ...(reference.status === 'ready' ? { referenceAssetIds: [reference.assetId] } : {})
   })
 
   return {

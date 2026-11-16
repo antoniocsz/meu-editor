@@ -1,7 +1,9 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { IMAGE_REFERENCE_MAX_BYTES } from '@saas/contracts'
 import type { ImageGenerateInput, ImageGenerateResult, ImageProviderInfo } from '@saas/contracts'
-import type { Db } from '../../storage'
-import { removeAssetFile, saveAssetBuffer } from '../../storage'
-import { createAsset } from '../assets/repository'
+import { assetFilePath, assetsRoot, removeAssetFile, saveAssetBuffer, type Db } from '../../storage'
+import { createAsset, getAsset, getAssetFile } from '../assets/repository'
 
 const ESCAPES: Record<string, string> = {
   '&': '&amp;',
@@ -116,6 +118,11 @@ function openAiSize(width?: number, height?: number) {
  */
 const DEFAULT_OPENAI_IMAGE_MODEL = 'gpt-image-1-mini'
 
+/**
+ * OpenAI direto **não** usa referência visual nesta task: `/images/generations` só aceita texto
+ * e a entrada por imagem exigiria `/images/edits` (fora do escopo). `referenceAssetIds` é
+ * ignorado aqui e o caminho sem referência continua idêntico ao de antes da feature.
+ */
 async function openAiImage(db: Db, input: ImageGenerateInput): Promise<ImageGenerateResult> {
   const apiKey = process.env.OPENAI_API_KEY
   if (!apiKey) {
@@ -217,10 +224,77 @@ interface OpenRouterImageResponse {
   usage?: { cost?: number }
 }
 
+/** Item de `input_references`: a imagem de referência vai como data URL. */
+interface OpenRouterImageReference {
+  type: 'image_url'
+  image_url: { url: string }
+}
+
+type ReferencePayload =
+  | { status: 'ready'; references: OpenRouterImageReference[] }
+  | { status: 'error'; message: string }
+
+/** A mensagem de erro é lida no editor: mostra o limite no mesmo formato da UI. */
+const REFERENCE_MAX_LABEL = `${IMAGE_REFERENCE_MAX_BYTES / (1024 * 1024)} MB`
+
+/**
+ * Monta `input_references` a partir dos assets de referência. O caminho vem do storage (nunca
+ * do cliente) e mime/tamanho são revalidados aqui — defesa em profundidade: nenhuma chamada de
+ * provider é gasta com arquivo inválido. Sem referências a lista fica vazia e o payload continua
+ * exatamente o de antes da feature.
+ */
+function openRouterReferences(db: Db, referenceAssetIds?: string[]): ReferencePayload {
+  const references: OpenRouterImageReference[] = []
+  const root = path.resolve(assetsRoot())
+
+  for (const raw of referenceAssetIds ?? []) {
+    const assetId = raw.trim()
+    if (!assetId) continue
+
+    const asset = getAsset(db, assetId)
+    if (!asset.mime.startsWith('image/')) {
+      return {
+        status: 'error',
+        message: `referência precisa ser uma imagem (recebido ${asset.mime}): ${asset.name}`
+      }
+    }
+    if (asset.size > IMAGE_REFERENCE_MAX_BYTES) {
+      return { status: 'error', message: `referência acima de ${REFERENCE_MAX_LABEL}: ${asset.name}` }
+    }
+
+    const file = path.resolve(assetFilePath(getAssetFile(db, assetId)))
+    if (file !== root && !file.startsWith(`${root}${path.sep}`)) {
+      return { status: 'error', message: `referência fora do diretório de assets: ${asset.name}` }
+    }
+
+    let buffer: Buffer
+    try {
+      buffer = fs.readFileSync(file)
+    } catch {
+      return { status: 'error', message: `arquivo da referência não encontrado: ${asset.name}` }
+    }
+    if (buffer.length > IMAGE_REFERENCE_MAX_BYTES) {
+      return { status: 'error', message: `referência acima de ${REFERENCE_MAX_LABEL}: ${asset.name}` }
+    }
+
+    references.push({
+      type: 'image_url',
+      image_url: { url: `data:${asset.mime};base64,${buffer.toString('base64')}` }
+    })
+  }
+
+  return { status: 'ready', references }
+}
+
 async function openRouterImage(db: Db, input: ImageGenerateInput): Promise<ImageGenerateResult> {
   const apiKey = process.env.OPENROUTER_API_KEY
   if (!apiKey) {
     return { provider: 'openrouter', status: 'unsupported', message: 'defina OPENROUTER_API_KEY' }
+  }
+
+  const reference = openRouterReferences(db, input.referenceAssetIds)
+  if (reference.status === 'error') {
+    return { provider: 'openrouter', status: 'error', message: reference.message }
   }
 
   try {
@@ -233,7 +307,8 @@ async function openRouterImage(db: Db, input: ImageGenerateInput): Promise<Image
       body: JSON.stringify({
         model: process.env.OPENROUTER_IMAGE_MODEL ?? DEFAULT_OPENROUTER_IMAGE_MODEL,
         prompt: input.prompt,
-        aspect_ratio: openRouterAspectRatio(input.width, input.height)
+        aspect_ratio: openRouterAspectRatio(input.width, input.height),
+        ...(reference.references.length > 0 ? { input_references: reference.references } : {})
       }),
       signal: AbortSignal.timeout(IMAGE_PROVIDER_TIMEOUT_MS)
     })
@@ -288,6 +363,7 @@ export async function generateImage(db: Db, input: ImageGenerateInput): Promise<
   }
 
   if (input.provider === 'manual') {
+    // `manual` ignora `referenceAssetIds` (comportamento atual): o SVG local só desenha o prompt.
     const width = input.width ?? 1080
     const height = input.height ?? 1920
     return {

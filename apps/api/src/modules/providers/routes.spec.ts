@@ -3,11 +3,29 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { FastifyInstance } from 'fastify'
+import { IMAGE_REFERENCE_MAX_BYTES } from '@saas/contracts'
 import { buildApp } from '../../server'
-import { openDb } from '../../storage'
+import { openDb, saveAssetBuffer, type Db } from '../../storage'
+import { createAsset } from '../assets/repository'
+import { generateImage } from './image-providers'
+
+const PNG_1X1 = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  'base64'
+)
+
+const openRouterImageBody = (bodies: Array<Record<string, unknown>>) =>
+  vi.fn(async (_url: string, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+    return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from('png').toString('base64') }] }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' }
+    })
+  })
 
 describe('image providers api', () => {
   let app: FastifyInstance
+  let db: Db
   const previousKey = process.env.OPENAI_API_KEY
   const previousOpenRouterKey = process.env.OPENROUTER_API_KEY
   const previousOpenRouterModel = process.env.OPENROUTER_IMAGE_MODEL
@@ -19,7 +37,8 @@ describe('image providers api', () => {
     delete process.env.OPENAI_API_KEY
     delete process.env.OPENROUTER_API_KEY
     delete process.env.OPENROUTER_IMAGE_MODEL
-    app = buildApp({ db: openDb(':memory:') })
+    db = openDb(':memory:')
+    app = buildApp({ db })
     await app.ready()
   })
 
@@ -383,5 +402,219 @@ describe('image providers api', () => {
     })
     expect(res.statusCode).toBe(501)
     expect(res.json().status).toBe('unsupported')
+  })
+
+  /** Asset de imagem real no storage: o provider lê o arquivo, nunca um caminho do cliente. */
+  function referenceAsset(body: Buffer = PNG_1X1, mime = 'image/png') {
+    const saved = saveAssetBuffer(body, 'referencia.png')
+    return createAsset(db, {
+      contentId: null,
+      name: 'Referência',
+      kind: 'image',
+      mime,
+      size: saved.size,
+      fileName: saved.fileName
+    })
+  }
+
+  it('openrouter envia input_references com data URL da referência', async () => {
+    vi.stubEnv('OPENROUTER_API_KEY', 'or-test')
+    const asset = referenceAsset()
+    const bodies: Array<Record<string, unknown>> = []
+    vi.stubGlobal('fetch', openRouterImageBody(bodies))
+
+    try {
+      const result = await generateImage(db, {
+        provider: 'openrouter',
+        prompt: 'preserve o produto da referência',
+        referenceAssetIds: [asset.id],
+        width: 1280,
+        height: 720
+      })
+
+      expect(result.status).toBe('done')
+      expect(bodies).toEqual([
+        {
+          model: 'openai/gpt-image-2',
+          prompt: 'preserve o produto da referência',
+          aspect_ratio: '16:9',
+          input_references: [
+            {
+              type: 'image_url',
+              image_url: { url: `data:image/png;base64,${PNG_1X1.toString('base64')}` }
+            }
+          ]
+        }
+      ])
+    } finally {
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('sem referência o body da openrouter continua model/prompt/aspect_ratio', async () => {
+    vi.stubEnv('OPENROUTER_API_KEY', 'or-test')
+    const bodies: Array<Record<string, unknown>> = []
+    vi.stubGlobal('fetch', openRouterImageBody(bodies))
+
+    try {
+      await generateImage(db, {
+        provider: 'openrouter',
+        prompt: 'sem referência',
+        width: 1280,
+        height: 720
+      })
+
+      expect(bodies).toHaveLength(1)
+      expect(Object.keys(bodies[0] ?? {})).toEqual(['model', 'prompt', 'aspect_ratio'])
+      expect(bodies[0]).not.toHaveProperty('input_references')
+    } finally {
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('referência inválida devolve erro legível sem chamar a API', async () => {
+    vi.stubEnv('OPENROUTER_API_KEY', 'or-test')
+    const fetchSpy = vi.fn()
+    vi.stubGlobal('fetch', fetchSpy)
+
+    const documento = createAsset(db, {
+      contentId: null,
+      name: 'briefing.pdf',
+      kind: 'document',
+      mime: 'application/pdf',
+      size: 10,
+      fileName: 'briefing.pdf'
+    })
+    const grande = createAsset(db, {
+      contentId: null,
+      name: 'grande.png',
+      kind: 'image',
+      mime: 'image/png',
+      size: IMAGE_REFERENCE_MAX_BYTES + 1,
+      fileName: 'grande.png'
+    })
+    const sumiu = createAsset(db, {
+      contentId: null,
+      name: 'sumiu.png',
+      kind: 'image',
+      mime: 'image/png',
+      size: 10,
+      fileName: 'sumiu.png'
+    })
+
+    try {
+      const cases = [
+        { assetId: documento.id, message: 'precisa ser uma imagem' },
+        { assetId: grande.id, message: 'acima de 5 MB' },
+        { assetId: sumiu.id, message: 'não encontrado' }
+      ]
+
+      for (const item of cases) {
+        const result = await generateImage(db, {
+          provider: 'openrouter',
+          prompt: 'qualquer',
+          referenceAssetIds: [item.assetId]
+        })
+        expect(result.status).toBe('error')
+        expect(result.message).toContain(item.message)
+      }
+
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('openai ignora a referência e mantém o body atual', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'sk-test')
+    const asset = referenceAsset()
+    const bodies: Array<Record<string, unknown>> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+        return new Response(
+          JSON.stringify({ data: [{ b64_json: Buffer.from('png').toString('base64') }] }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      })
+    )
+
+    try {
+      const result = await generateImage(db, {
+        provider: 'openai',
+        prompt: 'capa',
+        referenceAssetIds: [asset.id],
+        width: 1280,
+        height: 720
+      })
+
+      expect(result.status).toBe('done')
+      expect(Object.keys(bodies[0] ?? {})).toEqual(['model', 'prompt', 'size', 'n'])
+      expect(bodies[0]).not.toHaveProperty('input_references')
+    } finally {
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('arte de thumbnail leva a referência ao provider', async () => {
+    vi.stubEnv('ORCHESTRATOR', 'mock')
+    vi.stubEnv('OPENROUTER_API_KEY', 'or-test')
+    const asset = referenceAsset()
+    const bodies: Array<Record<string, unknown>> = []
+    vi.stubGlobal('fetch', openRouterImageBody(bodies))
+
+    try {
+      const brand = await app.inject({ method: 'POST', url: '/api/brands', payload: { name: 'M' } })
+      const product = await app.inject({
+        method: 'POST',
+        url: '/api/products',
+        payload: { brandId: brand.json().id, name: 'P' }
+      })
+      const campaign = await app.inject({
+        method: 'POST',
+        url: '/api/campaigns',
+        payload: { productId: product.json().id, name: 'C' }
+      })
+      const content = await app.inject({
+        method: 'POST',
+        url: '/api/contents',
+        payload: { campaignId: campaign.json().id, title: 'Vídeo com referência', format: 'video' }
+      })
+
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/contents/${content.json().id}/thumbnails/art`,
+        payload: {
+          provider: 'openrouter',
+          prompt: 'dark background with fog, no text, no letters',
+          referenceAssetId: asset.id,
+          width: 1280,
+          height: 720
+        }
+      })
+
+      expect(res.statusCode).toBe(201)
+      expect(bodies).toEqual([
+        {
+          model: 'openai/gpt-image-2',
+          prompt: 'dark background with fog, no text, no letters',
+          aspect_ratio: '16:9',
+          input_references: [
+            {
+              type: 'image_url',
+              image_url: { url: `data:image/png;base64,${PNG_1X1.toString('base64')}` }
+            }
+          ]
+        }
+      ])
+    } finally {
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+    }
   })
 })

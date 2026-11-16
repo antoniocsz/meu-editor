@@ -1,5 +1,11 @@
 export type ImageProviderId = 'manual' | 'openai' | 'openrouter' | 'gemini' | 'comfyui'
 
+/**
+ * Teto por imagem de referência. Sem resize (nenhuma dependência nova): o arquivo vai inteiro
+ * em base64 no payload, então API e UI compartilham o mesmo número para validar e avisar.
+ */
+export const IMAGE_REFERENCE_MAX_BYTES = 5 * 1024 * 1024
+
 export interface ImageProviderInfo {
   id: ImageProviderId
   name: string
@@ -17,6 +23,11 @@ export interface ImageGenerateInput {
   name?: string
   width?: number
   height?: number
+  /**
+   * Assets de imagem usados como referência visual. O adaptador resolve o arquivo pelo
+   * storage — o caminho nunca vem do cliente.
+   */
+  referenceAssetIds?: string[]
 }
 
 export interface ImageGenerateResult {
