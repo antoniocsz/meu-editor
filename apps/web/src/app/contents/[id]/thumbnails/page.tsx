@@ -2,9 +2,10 @@
 
 import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Loader2, Sparkles, Wand2 } from 'lucide-react'
+import { Loader2, Sparkles, Wand2, XIcon } from 'lucide-react'
 import {
   AGENT_MODELS,
+  IMAGE_REFERENCE_MAX_BYTES,
   THUMBNAIL_FEEDBACK_MAX_CHARS,
   THUMBNAIL_FONT_FAMILIES,
   THUMBNAIL_FONT_FAMILY_LABELS,
@@ -39,6 +40,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldAction } from '@/components/ui/field'
+import { FileInput } from '@/components/ui/file-input'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -68,6 +70,9 @@ const TEXT_POSITION_LABELS: Record<ThumbnailTextPosition, string> = {
 
 /** Contador só entra em cena quando o prompt se aproxima do teto do contrato. */
 const PROMPT_COUNTER_THRESHOLD = THUMBNAIL_PROMPT_MAX_CHARS * 0.8
+
+/** Mesmo teto da API; arredondado para a mensagem de erro não mostrar fração. */
+const REFERENCE_MAX_MB = Math.round(IMAGE_REFERENCE_MAX_BYTES / (1024 * 1024))
 
 /** Opções dos selects derivadas das constantes do contrato: rótulo e ordem vêm de lá. */
 const FONT_FAMILY_OPTIONS = THUMBNAIL_FONT_FAMILIES.map((family) => ({
@@ -128,6 +133,10 @@ export default function ThumbnailsPage() {
   const [generatingArt, setGeneratingArt] = useState(false)
   const [generatingFromPrompt, setGeneratingFromPrompt] = useState(false)
   const [refiningPrompt, setRefiningPrompt] = useState(false)
+  const [referenceAssetId, setReferenceAssetId] = useState<string | null>(null)
+  const [uploadingReference, setUploadingReference] = useState(false)
+  // Remonta o `FileInput` depois do upload: o nome do arquivo enviado não fica no seletor.
+  const [referenceUploadKey, setReferenceUploadKey] = useState(0)
 
   const load = useCallback(async () => {
     const [assets, list] = await Promise.all([
@@ -166,6 +175,53 @@ export default function ThumbnailsPage() {
   const stroke = config.stroke ?? null
   const hasStroke = stroke !== null && stroke.width > 0
   const promptNearLimit = prompt.length >= PROMPT_COUNTER_THRESHOLD
+  // O que aparece na prévia é o que vai no payload: referência exige o asset na lista.
+  const referenceAsset = images.find((image) => image.id === referenceAssetId) ?? null
+
+  /**
+   * Envia a imagem como asset do conteúdo e já a seleciona como referência. A validação local
+   * espelha as guardas da API (mime e teto de 5 MB) para recusar sem gastar upload.
+   */
+  const uploadReference = async (file: File | null) => {
+    if (!file) return
+    setError(null)
+    setMessage(null)
+    // O seletor é uma ação pontual: limpa o nome assim que o arquivo é escolhido (a prévia
+    // mostra o asset). Assim um arquivo recusado também não fica preso no gatilho.
+    setReferenceUploadKey((key) => key + 1)
+
+    if (!file.type.startsWith('image/')) {
+      setError(
+        `A referência precisa ser uma imagem (recebido ${file.type || 'tipo desconhecido'}). ` +
+          'Envie PNG, JPEG, WebP, GIF ou AVIF.'
+      )
+      return
+    }
+    if (file.size > IMAGE_REFERENCE_MAX_BYTES) {
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(1).replace('.', ',')
+      setError(
+        `Referência acima de ${REFERENCE_MAX_MB} MB (${sizeMb} MB): envie uma imagem menor. ` +
+          'O arquivo vai inteiro no pedido, sem recompressão.'
+      )
+      return
+    }
+
+    setUploadingReference(true)
+    try {
+      const data = new FormData()
+      data.append('file', file)
+      data.append('contentId', contentId)
+      data.append('name', file.name)
+      const asset = await api.upload<Asset>('/api/assets', data)
+      await load()
+      setReferenceAssetId(asset.id)
+      setMessage(`Imagem "${asset.name}" enviada e definida como referência.`)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setUploadingReference(false)
+    }
+  }
 
   const save = async () => {
     setError(null)
@@ -220,6 +276,7 @@ export default function ThumbnailsPage() {
         height: THUMBNAIL_HEIGHT
       }
       if (idea.trim()) payload.idea = idea.trim()
+      if (referenceAsset) payload.referenceAssetId = referenceAsset.id
 
       const result = await api.post<ThumbnailArtResult>(
         `/api/contents/${contentId}/thumbnails/art`,
@@ -263,7 +320,8 @@ export default function ThumbnailsPage() {
           model,
           width: THUMBNAIL_WIDTH,
           height: THUMBNAIL_HEIGHT,
-          prompt: trimmedPrompt
+          prompt: trimmedPrompt,
+          ...(referenceAsset ? { referenceAssetId: referenceAsset.id } : {})
         } satisfies ThumbnailArtInput,
         // Provider de imagem (180s) + folga do upload: mesmo teto das gerações.
         { timeoutMs: 360_000 }
@@ -297,7 +355,12 @@ export default function ThumbnailsPage() {
     try {
       const result = await api.post<ThumbnailPromptResult>(
         `/api/contents/${contentId}/thumbnails/art/prompt`,
-        { prompt: trimmedPrompt, feedback: trimmedFeedback, model },
+        {
+          prompt: trimmedPrompt,
+          feedback: trimmedFeedback,
+          model,
+          ...(referenceAsset ? { referenceAssetId: referenceAsset.id } : {})
+        },
         { timeoutMs: 360_000 }
       )
       setPrompt(result.prompt)
@@ -426,7 +489,7 @@ export default function ThumbnailsPage() {
               </Select>
             </Field>
             <FieldAction>
-              <Button type="submit" disabled={generatingArt}>
+              <Button type="submit" disabled={generatingArt || uploadingReference}>
                 {generatingArt ? (
                   <Loader2 className="size-4 animate-spin" aria-hidden="true" />
                 ) : (
@@ -436,6 +499,100 @@ export default function ThumbnailsPage() {
               </Button>
             </FieldAction>
           </form>
+
+          <div className="space-y-3 border-t pt-3">
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-muted-foreground">
+                Imagem de referência (opcional)
+              </p>
+              <p className="text-xs text-muted-foreground">
+                A referência vale para os três fluxos desta página: gerar arte, gerar com o prompt
+                e refinar.
+              </p>
+            </div>
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+              <Field
+                htmlFor="art-reference"
+                label="Da biblioteca"
+                hint="Imagens já enviadas neste estúdio. “Nenhuma” envia o pedido sem referência."
+              >
+                <Select
+                  value={referenceAssetId ?? 'none'}
+                  onValueChange={(value) =>
+                    value && setReferenceAssetId(value === 'none' ? null : value)
+                  }
+                  items={[
+                    { value: 'none', label: 'Nenhuma' },
+                    ...images.map((image) => ({ value: image.id, label: image.name }))
+                  ]}
+                >
+                  <SelectTrigger id="art-reference" className="w-full min-w-0">
+                    <SelectValue className="block! min-w-0 truncate" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Nenhuma</SelectItem>
+                    {images.map((image) => (
+                      <SelectItem key={image.id} value={image.id}>
+                        {image.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field
+                htmlFor="art-reference-file"
+                label="Enviar nova"
+                hint={`Vira asset deste conteúdo. Imagem até ${REFERENCE_MAX_MB} MB.`}
+              >
+                <FileInput
+                  key={referenceUploadKey}
+                  id="art-reference-file"
+                  name="reference"
+                  accept="image/*"
+                  disabled={uploadingReference}
+                  onFileChange={(file) => void uploadReference(file)}
+                />
+              </Field>
+            </div>
+            {uploadingReference ? (
+              <p
+                aria-live="polite"
+                className="flex items-center gap-1.5 text-xs text-muted-foreground"
+              >
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                Enviando imagem de referência…
+              </p>
+            ) : null}
+            {referenceAsset ? (
+              <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border p-2">
+                <img
+                  src={`/api/assets/${referenceAsset.id}/file`}
+                  alt={`Prévia da referência ${referenceAsset.name}`}
+                  width={64}
+                  height={64}
+                  decoding="async"
+                  className="size-16 shrink-0 rounded-md border object-cover"
+                />
+                <p className="min-w-0 flex-1 truncate text-sm">{referenceAsset.name}</p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="min-h-11 w-full sm:min-h-9 sm:w-auto"
+                  disabled={uploadingReference}
+                  onClick={() => setReferenceAssetId(null)}
+                >
+                  <XIcon className="size-4" aria-hidden="true" />
+                  Remover referência
+                </Button>
+              </div>
+            ) : null}
+            <p className="text-xs text-muted-foreground">
+              Para o agente <strong className="font-medium">analisar</strong> a imagem, escolha um
+              modelo multimodal (<code>mimo-v2.6-flash</code>). A geração apenas tenta preservar a
+              referência — o provider <code>manual</code> desenha um SVG local e ignora a imagem.
+            </p>
+          </div>
         </CardContent>
       </Card>
 
@@ -480,7 +637,9 @@ export default function ThumbnailsPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Button
               onClick={generateFromPrompt}
-              disabled={!prompt.trim() || generatingFromPrompt || refiningPrompt}
+              disabled={
+                !prompt.trim() || generatingFromPrompt || refiningPrompt || uploadingReference
+              }
               aria-busy={generatingFromPrompt}
             >
               {generatingFromPrompt ? (
@@ -520,7 +679,11 @@ export default function ThumbnailsPage() {
                   className="sm:shrink-0"
                   onClick={refinePrompt}
                   disabled={
-                    !prompt.trim() || !feedback.trim() || refiningPrompt || generatingFromPrompt
+                    !prompt.trim() ||
+                    !feedback.trim() ||
+                    refiningPrompt ||
+                    generatingFromPrompt ||
+                    uploadingReference
                   }
                   aria-busy={refiningPrompt}
                 >

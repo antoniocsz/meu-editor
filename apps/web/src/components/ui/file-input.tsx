@@ -8,29 +8,41 @@ import { cn } from '@/lib/utils'
 /**
  * Input de arquivo com gatilho estilizado. O input nativo fica escondido e
  * mantém `name`/`File` no `FormData`; o nome escolhido aparece ao lado e pode
- * ser limpo (inclusive quando o formulário é resetado).
+ * ser limpo (inclusive quando o formulário é resetado). Fora de um `<form>`,
+ * `onFileChange` entrega o arquivo (e `null` ao limpar/resetar).
  */
 export function FileInput({
   id,
   name,
   accept,
   disabled,
-  className
+  className,
+  onFileChange
 }: {
   id: string
   name: string
   accept?: string
   disabled?: boolean
   className?: string
+  onFileChange?: (file: File | null) => void
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const statusId = `${id}-status`
+  // Callback em ref: o listener de reset é registrado uma vez e não reassina a cada render.
+  const onFileChangeRef = useRef(onFileChange)
+
+  useEffect(() => {
+    onFileChangeRef.current = onFileChange
+  }, [onFileChange])
 
   useEffect(() => {
     const form = inputRef.current?.form
     if (!form) return
-    const onReset = () => setFile(null)
+    const onReset = () => {
+      setFile(null)
+      onFileChangeRef.current?.(null)
+    }
     form.addEventListener('reset', onReset)
     return () => form.removeEventListener('reset', onReset)
   }, [])
@@ -38,6 +50,7 @@ export function FileInput({
   const clear = () => {
     if (inputRef.current) inputRef.current.value = ''
     setFile(null)
+    onFileChangeRef.current?.(null)
   }
 
   return (
@@ -52,7 +65,11 @@ export function FileInput({
         tabIndex={-1}
         aria-describedby={statusId}
         className="sr-only"
-        onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)}
+        onChange={(event) => {
+          const next = event.currentTarget.files?.[0] ?? null
+          setFile(next)
+          onFileChangeRef.current?.(next)
+        }}
       />
       <Button
         type="button"
