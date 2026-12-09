@@ -13,3 +13,5 @@ allowBuilds:
   ffmpeg-static: true
   # transitivo do Next (otimização de imagem), necessário no install
   sharp: true
+  # binário do Electron (apps/desktop) é baixado no postinstall
+  electron: true

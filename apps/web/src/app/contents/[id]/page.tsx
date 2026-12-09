@@ -1,13 +1,12 @@
 'use client'
 
-import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
-import type { Content, ContentStatus, Script, ScriptStatus, Scene } from '@saas/contracts'
+import type { Content, Script, ScriptStatus, Scene } from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
 import { AgentPanel } from './agent-panel'
-import { ContentFlow } from '@/components/content-flow'
+import { EDITION_PAGE_CLASS, EditionHeader } from '@/components/edition-header'
 import { FieldLabel } from '@/components/field-hint'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -17,11 +16,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 const SCRIPT_STATUS: ScriptStatus[] = ['draft', 'review', 'approved']
-const CONTENT_STATUS_LABEL: Record<ContentStatus, string> = {
-  draft: 'rascunho',
-  in_progress: 'em andamento',
-  ready: 'pronto',
-  exported: 'exportado'
+function plural(count: number, one: string, many: string) {
+  return `${count} ${count === 1 ? one : many}`
 }
 
 const SCRIPT_LABEL: Record<ScriptStatus, string> = {
@@ -233,27 +229,12 @@ export default function ContentPage() {
   }
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <Link className="text-sm text-muted-foreground underline-offset-4 hover:underline" href="/">
-            ← voltar ao estúdio
-          </Link>
-          <h1 className="text-2xl font-semibold tracking-tight">{content?.title ?? 'Conteúdo'}</h1>
-          {content ? (
-            <>
-              <p className="text-sm text-muted-foreground">
-                {content.format} · <Badge variant="outline">{CONTENT_STATUS_LABEL[content.status]}</Badge>
-              </p>
-            </>
-          ) : null}
-        </div>
-      </header>
-
-      <ContentFlow
+    <main className={EDITION_PAGE_CLASS}>
+      <EditionHeader
         contentId={contentId}
         current="roteiro"
-        detail={`${scripts.length} roteiro(s) · ${scenes.length} cena(s)`}
+        content={content}
+        detail={`${plural(scripts.length, 'versão', 'versões')} · ${plural(scenes.length, 'cena', 'cenas')}`}
       />
 
       {error ? (

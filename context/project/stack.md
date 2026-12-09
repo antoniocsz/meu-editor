@@ -10,6 +10,13 @@ Decidida no Bloco 6 da context-interview (single-user, local-first).
 - **API:** Fastify em `apps/api`
 - **Contratos:** `packages/contracts` (+ `packages/api-client`)
 
+## Desktop
+
+- **App:** Electron em `apps/desktop` (ADR-006). Casca sobre a web + API: sobe os dois como
+  processos filhos com o Node do Electron e abre a janela em `127.0.0.1:<porta livre>`.
+- `pnpm desktop` (Next em modo dev) · `pnpm desktop:prod` (faz `next build` e usa `next start`).
+- Logs dos serviços: `%APPDATA%/@saas/app-desktop/logs/{api,web}.log` (menu Arquivo → Abrir pasta de logs).
+
 ## Dados e mídia
 
 - **Metadados:** SQLite local (`.harness`/data dir do app) — sem blobs no banco.

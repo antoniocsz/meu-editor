@@ -20,6 +20,13 @@ pnpm db:deploy              # aplica migrations
 pnpm dev
 ```
 
+App desktop (Electron, abre a mesma interface numa janela própria):
+
+```bash
+pnpm desktop        # Next em modo dev — primeira abertura compila a interface
+pnpm desktop:prod   # faz o build da web e abre em modo produção
+```
+
 Testes: `pnpm test` · Typecheck: `pnpm typecheck` · Lint + formatação: `pnpm lint`
 
 ## AlterAI - Agentic OS

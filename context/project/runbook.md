@@ -7,7 +7,8 @@
 
 | Ambiente | URL/host | Acesso | Observações |
 |---|---|---|---|
-| dev | local | — | |
+| dev | local | — | `pnpm dev` (web :3001, API :3000) |
+| desktop | local (Electron) | — | `pnpm desktop`; portas livres escolhidas na abertura; logs em `%APPDATA%/@saas/app-desktop/logs` |
 | staging | | | |
 | prod | | | |
 
