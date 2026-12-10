@@ -8,7 +8,7 @@
 | Ambiente | URL/host | Acesso | Observações |
 |---|---|---|---|
 | dev | local | — | `pnpm dev` (web :3001, API :3000) |
-| desktop | local (Electron) | — | `pnpm desktop`; portas livres escolhidas na abertura; logs em `%APPDATA%/@saas/app-desktop/logs` |
+| desktop | local (Electron) | — | `pnpm desktop`; portas livres escolhidas na abertura; logs em `%APPDATA%/@saas/app-desktop/logs`; chaves de API salvas em Configurações ficam cifradas (safeStorage) em `%APPDATA%/@saas/app-desktop/secrets.json` e valem no lugar das do `.env` |
 | staging | | | |
 | prod | | | |
 

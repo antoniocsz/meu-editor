@@ -45,7 +45,9 @@ do código de `apps/web/src`. Severidade na escala de Nielsen: **4** catastrófi
   thumbnail).
 - **Feito (task 57, 2026-12-09):** editor de vídeo com linha do tempo em faixas e inspetor;
   Ctrl+S e aviso ao sair também no vídeo.
-- **Próximo:** achado 5 (chaves de API em Configurações no app desktop).
+- **Feito (task 58, 2026-12-09):** achado 5 — chaves de API na tela de Configurações do desktop
+  (cifradas com `safeStorage`, API reinicia sozinha); linguagem da tela sem jargão.
+- **Próximo:** feedback e linguagem (achados 7, 8, 9, 10, 14, 16) e desfazer em remoções (12).
 
 ## Ordem sugerida
 

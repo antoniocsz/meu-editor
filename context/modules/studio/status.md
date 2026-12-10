@@ -43,7 +43,12 @@
   (Ctrl+S e aviso ao sair) em vídeo e thumbnail.
 - API: `/api/assets/:id/file` responde a Range (206/416) — sem isso o `<video>` não buscava
   posição e o corte de início dos clipes era ignorado no preview.
-- Pendências: achados 5–16 de `context/features/app-desktop/ux-review.md`. No celular o inspetor
+- Feito: chaves de API no app desktop (task 58) — Configurações grava OPENAI/OPENROUTER com
+  `safeStorage` (`apps/desktop/src/secrets.ts`), via preload CommonJS (`preload.cts`) e IPC aceito
+  só de páginas do app; salvar/remover reinicia a API na mesma porta. A página nunca recebe o
+  valor, só se existe; mostra "Definida no .env" quando o serviço já está disponível pelo `.env`.
+  Fora do desktop, instruções do `.env`. Textos da tela sem jargão (achado 9 em Configurações).
+- Pendências: achados 6–16 de `context/features/app-desktop/ux-review.md`. No celular o inspetor
   fica acima da linha do tempo (selecionar um bloco não rola até ele).
 - Decisões:
   - `runMigrations` desliga `PRAGMA foreign_keys` antes do `BEGIN` e restaura ao final de cada

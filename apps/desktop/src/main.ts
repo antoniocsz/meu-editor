@@ -1,7 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { app, BrowserWindow, dialog, Menu, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
+import { isSecretName, loadSecretsEnv, secretsStatus, setSecret } from './secrets.js'
 import { freePort, startService, stopService, waitForHttp, type Service } from './services.js'
 import { splashHtml } from './splash.js'
 import { loadWindowState, trackWindowState } from './window-state.js'
@@ -21,7 +22,11 @@ const dataDir = process.env.DATA_DIR ?? path.join(apiDir, 'data')
 const services: Service[] = []
 let mainWindow: BrowserWindow | null = null
 let webOrigin = ''
+let apiPort = 0
+let apiService: Service | null = null
 let quitting = false
+// Reinício pedido pela tela de Configurações: a saída da API não é uma falha.
+let restartingApi = false
 let fatalShown = false
 
 function setStatus(text: string) {
@@ -37,7 +42,7 @@ function resolveBin(pkgDir: string, request: string) {
 
 function onServiceExit(name: string) {
   return (code: number | null) => {
-    if (quitting) return
+    if (quitting || (name === 'api' && restartingApi)) return
     const service = services.find((item) => item.name === name)
     void reportFatal(
       `O serviço "${name}" parou inesperadamente (código ${code ?? '?'}).`,
@@ -46,23 +51,51 @@ function onServiceExit(name: string) {
   }
 }
 
-async function startBackend() {
-  const [apiPort, webPort] = await Promise.all([freePort(), freePort()])
-  const apiUrl = `http://127.0.0.1:${apiPort}`
-  webOrigin = `http://127.0.0.1:${webPort}`
+const apiUrl = () => `http://127.0.0.1:${apiPort}`
 
-  setStatus('Iniciando a API local…')
+/** Sobe a API com as chaves guardadas em Configurações como variáveis de ambiente. */
+function startApi() {
   const api = startService(
     {
       name: 'api',
       cwd: apiDir,
       args: ['--import', 'tsx', 'src/server.ts'],
-      env: { PORT: String(apiPort), DATA_DIR: dataDir, NODE_ENV: 'production' },
+      env: { ...loadSecretsEnv(), PORT: String(apiPort), DATA_DIR: dataDir, NODE_ENV: 'production' },
       logFile: path.join(logsDir, 'api.log')
     },
     onServiceExit('api')
   )
-  services.push(api)
+  const index = services.findIndex((item) => item.name === 'api')
+  if (index >= 0) services.splice(index, 1, api)
+  else services.push(api)
+  apiService = api
+  return api
+}
+
+/** Para e sobe a API na mesma porta (a web continua apontando para ela). */
+async function restartApi() {
+  const current = apiService
+  restartingApi = true
+  try {
+    if (current && current.child.exitCode === null) {
+      const exited = new Promise((resolve) => current.child.once('exit', resolve))
+      stopService(current)
+      await exited
+    }
+    const api = startApi()
+    await waitForHttp(`${apiUrl()}/health`, STARTUP_TIMEOUT_MS, () => api.child.exitCode === null)
+  } finally {
+    restartingApi = false
+  }
+}
+
+async function startBackend() {
+  const [freeApiPort, webPort] = await Promise.all([freePort(), freePort()])
+  apiPort = freeApiPort
+  webOrigin = `http://127.0.0.1:${webPort}`
+
+  setStatus('Iniciando a API local…')
+  const api = startApi()
 
   if (PROD && !fs.existsSync(path.join(webDir, '.next', 'BUILD_ID'))) {
     throw new Error('Build da web não encontrado. Rode "pnpm --filter @saas/app-web build" antes.')
@@ -73,20 +106,40 @@ async function startBackend() {
       name: 'web',
       cwd: webDir,
       args: [nextBin, PROD ? 'start' : 'dev', '-p', String(webPort), '-H', '127.0.0.1'],
-      env: { API_URL: apiUrl, NEXT_TELEMETRY_DISABLED: '1' },
+      env: { API_URL: apiUrl(), NEXT_TELEMETRY_DISABLED: '1' },
       logFile: path.join(logsDir, 'web.log')
     },
     onServiceExit('web')
   )
   services.push(web)
 
-  await waitForHttp(`${apiUrl}/health`, STARTUP_TIMEOUT_MS, () => api.child.exitCode === null)
+  await waitForHttp(`${apiUrl()}/health`, STARTUP_TIMEOUT_MS, () => api.child.exitCode === null)
   setStatus(PROD ? 'Abrindo a interface…' : 'Compilando a interface (primeira vez demora)…')
   await waitForHttp(webOrigin, STARTUP_TIMEOUT_MS, () => web.child.exitCode === null)
 }
 
 function isAppUrl(url: string) {
   return webOrigin !== '' && url.startsWith(`${webOrigin}/`)
+}
+
+/**
+ * Chaves de API pela tela de Configurações. Só páginas do próprio app chamam; a resposta diz
+ * apenas se cada chave existe. Salvar ou remover reinicia a API para ela ler o novo ambiente.
+ */
+function registerSecretsIpc() {
+  const fromApp = (event: Electron.IpcMainInvokeEvent) => isAppUrl(event.senderFrame?.url ?? '')
+  ipcMain.handle('desktop:secrets:status', (event) => {
+    if (!fromApp(event)) throw new Error('origem não permitida')
+    return secretsStatus()
+  })
+  ipcMain.handle('desktop:secrets:set', async (event, name: unknown, value: unknown) => {
+    if (!fromApp(event)) throw new Error('origem não permitida')
+    if (!isSecretName(name)) throw new Error('chave desconhecida')
+    if (value !== null && typeof value !== 'string') throw new Error('valor inválido')
+    setSecret(name, value)
+    await restartApi()
+    return secretsStatus()
+  })
 }
 
 function hardenWindow(win: BrowserWindow) {
@@ -132,7 +185,8 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      spellcheck: true
+      spellcheck: true,
+      preload: path.join(import.meta.dirname, 'preload.cjs')
     }
   })
   if (state.maximized) win.maximize()
@@ -241,6 +295,7 @@ if (!app.requestSingleInstanceLock()) {
       callback(permission === 'clipboard-sanitized-write' || permission === 'fullscreen')
     })
     buildMenu()
+    registerSecretsIpc()
     mainWindow = createWindow()
     await mainWindow.loadURL(splashHtml())
     try {
