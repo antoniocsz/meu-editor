@@ -89,7 +89,11 @@ export function PreviewPlayer({
 
   return (
     <div className="space-y-3">
-      <div className="relative overflow-hidden rounded-md border bg-black">
+      {/* Altura limitada à tela: um 9:16 na largura toda passava de 1.500px e escondia os controles. */}
+      <div
+        className="relative mx-auto overflow-hidden rounded-md border bg-black"
+        style={{ width: `min(100%, calc(58vh * ${width} / ${height}))` }}
+      >
         {clip ? (
           <video
             key={`${clip.assetId}-${index}`}
@@ -104,10 +108,10 @@ export function PreviewPlayer({
           />
         ) : (
           <div
-            className="flex items-center justify-center text-sm text-muted-foreground"
+            className="flex items-center justify-center px-4 text-center text-sm text-muted-foreground"
             style={{ aspectRatio: `${width} / ${height}` }}
           >
-            adicione clipes para pré-visualizar
+            Adicione clipes para pré-visualizar
           </div>
         )}
 

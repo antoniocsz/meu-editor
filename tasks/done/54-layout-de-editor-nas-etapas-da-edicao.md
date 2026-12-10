@@ -31,11 +31,11 @@
 - Abas montadas sempre (`keepMounted`) para não perder estado de formulário.
 - Sem scroll horizontal em 375px; abaixo de `lg` as colunas empilham (canvas primeiro).
 ## Critério de conclusão:
-- [ ] Na thumbnail a 1440×900 o canvas fica visível enquanto se edita qualquer aba
-- [ ] No vídeo a 1440×900 preview e controles de clipe aparecem na mesma tela
-- [ ] As 3 etapas mostram o mesmo cabeçalho com o título da edição e link para Edições
-- [ ] Typecheck passando
-- [ ] Lint passando
+- [x] Na thumbnail a 1440×900 o canvas fica visível enquanto se edita qualquer aba
+- [x] No vídeo a 1440×900 preview e controles de clipe aparecem na mesma tela
+- [x] As 3 etapas mostram o mesmo cabeçalho com o título da edição e link para Edições
+- [x] Typecheck passando
+- [x] Lint passando
 ## Ao terminar: atualizar status.md, rodar `pnpm harness finish 54-layout-de-editor-nas-etapas-da-edicao.md`
 ## Complexidade: baixa
 

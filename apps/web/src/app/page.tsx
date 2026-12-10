@@ -1,8 +1,21 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { AlertTriangle, ArrowRight, ChevronDown, Loader2, Tags } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import {
+  AlertTriangle,
+  ChevronDown,
+  Clapperboard,
+  Film,
+  GalleryHorizontal,
+  Image as ImageIcon,
+  Loader2,
+  MessageSquareText,
+  Search,
+  Tags,
+  Trash2
+} from 'lucide-react'
 import type {
   Brand,
   Campaign,
@@ -13,35 +26,56 @@ import type {
 } from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
 import { CreateWizard } from '@/components/create-wizard'
+import { FORMAT_LABEL } from '@/components/edition-header'
 import { Onboarding } from '@/components/onboarding'
+import { CONTENT_STATUSES, CONTENT_STATUS_LABEL, StatusBadge } from '@/components/status-badge'
 import { Badge } from '@/components/ui/badge'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Field, FieldAction } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
+import { cn } from '@/lib/utils'
 
-const STATUSES: ContentStatus[] = ['draft', 'in_progress', 'ready', 'exported']
-const STATUS_LABEL: Record<ContentStatus, string> = {
-  draft: 'rascunho',
-  in_progress: 'em andamento',
-  ready: 'pronto',
-  exported: 'exportado'
+const FORMATS: { value: ContentFormat; label: string; ratio: string }[] = [
+  { value: 'video', label: 'Vídeo', ratio: '9:16' },
+  { value: 'thumbnail', label: 'Thumbnail', ratio: '16:9' },
+  { value: 'image', label: 'Imagem', ratio: '1:1' },
+  { value: 'carousel', label: 'Carrossel', ratio: '1:1' },
+  { value: 'post', label: 'Post', ratio: 'texto' }
+]
+
+const FORMAT_ICON: Record<ContentFormat, typeof Film> = {
+  video: Film,
+  thumbnail: Clapperboard,
+  image: ImageIcon,
+  carousel: GalleryHorizontal,
+  post: MessageSquareText
 }
 
-const FORMATS: ContentFormat[] = ['video', 'image', 'thumbnail', 'carousel', 'post']
-const FORMAT_LABEL: Record<ContentFormat, string> = {
-  video: 'vídeo',
-  image: 'imagem',
-  thumbnail: 'thumbnail',
-  carousel: 'carrossel',
-  post: 'post'
+type StatusFilter = ContentStatus | 'all'
+
+const relativeTime = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' })
+
+/** "há 2 dias", "ontem", "agora": a data exata fica no title do elemento. */
+function editedAgo(iso: string): string {
+  const diffSeconds = (new Date(iso).getTime() - Date.now()) / 1000
+  const steps: [Intl.RelativeTimeFormatUnit, number][] = [
+    ['year', 31536000],
+    ['month', 2592000],
+    ['week', 604800],
+    ['day', 86400],
+    ['hour', 3600],
+    ['minute', 60]
+  ]
+  for (const [unit, seconds] of steps) {
+    if (Math.abs(diffSeconds) >= seconds) {
+      return relativeTime.format(Math.round(diffSeconds / seconds), unit)
+    }
+  }
+  return 'agora'
+}
+
+function normalize(text: string) {
+  return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 }
 
 function confirmDelete(name: string, consequences: string[] = []): boolean {
@@ -53,9 +87,9 @@ function confirmDelete(name: string, consequences: string[] = []): boolean {
 
 function EmptyState({ children }: { children: React.ReactNode }) {
   return (
-    <p className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">
+    <div className="rounded-xl border border-dashed px-4 py-6 text-sm text-muted-foreground">
       {children}
-    </p>
+    </div>
   )
 }
 
@@ -63,13 +97,69 @@ function ListSkeleton() {
   return (
     <div className="space-y-2" aria-hidden="true">
       {Array.from({ length: 3 }).map((_, index) => (
-        <div key={index} className="h-8 animate-pulse rounded-md bg-muted/60" />
+        <div key={index} className="h-8 animate-pulse rounded-md bg-muted" />
       ))}
     </div>
   )
 }
 
+function EditionCard({
+  content,
+  campaignName,
+  onRemove
+}: {
+  content: Content
+  campaignName: string | null
+  onRemove: () => void
+}) {
+  const Icon = FORMAT_ICON[content.format]
+  const format = FORMATS.find((item) => item.value === content.format)
+  return (
+    <li className="group/card relative flex flex-col overflow-hidden rounded-xl border bg-card transition-colors focus-within:ring-2 focus-within:ring-ring hover:border-input">
+      <div className="relative grid aspect-video place-items-center bg-popover">
+        <Icon className="size-8 text-subtle-foreground" strokeWidth={1.5} aria-hidden="true" />
+        {format ? (
+          <span className="absolute top-2.5 right-2.5 rounded bg-background/90 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+            {format.ratio}
+          </span>
+        ) : null}
+      </div>
+      <div className="flex flex-1 flex-col gap-2.5 p-4">
+        {/* O link cobre o cartão inteiro (after:inset-0); o botão de remover fica por cima. */}
+        <Link
+          href={`/contents/${content.id}`}
+          className="line-clamp-2 text-[15px] leading-snug font-semibold outline-none after:absolute after:inset-0 after:content-['']"
+        >
+          {content.title}
+        </Link>
+        <p className="truncate text-xs text-muted-foreground">
+          {campaignName ?? 'Sem campanha'}
+        </p>
+        <div className="mt-auto flex items-center justify-between gap-2">
+          <StatusBadge status={content.status} />
+          <span
+            className="truncate text-xs text-subtle-foreground"
+            title={new Date(content.updatedAt).toLocaleString('pt-BR')}
+          >
+            {FORMAT_LABEL[content.format]} · {editedAgo(content.updatedAt)}
+          </span>
+        </div>
+      </div>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`Remover ${content.title}`}
+        onClick={onRemove}
+        className="absolute top-2 left-2 z-10 bg-background/80 text-muted-foreground opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 hover:bg-destructive-soft hover:text-destructive"
+      >
+        <Trash2 aria-hidden="true" />
+      </Button>
+    </li>
+  )
+}
+
 export default function StudioPage() {
+  const router = useRouter()
   const [brands, setBrands] = useState<Brand[]>([])
   const [products, setProducts] = useState<Product[]>([])
   const [campaigns, setCampaigns] = useState<Campaign[]>([])
@@ -78,7 +168,8 @@ export default function StudioPage() {
   const [loading, setLoading] = useState(true)
   const [format, setFormat] = useState<ContentFormat>('video')
   const [creating, setCreating] = useState(false)
-  const [created, setCreated] = useState<{ id: string; title: string } | null>(null)
+  const [query, setQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
 
   const load = useCallback(async () => {
     const [b, p, c, co] = await Promise.all([
@@ -99,6 +190,34 @@ export default function StudioPage() {
       .finally(() => setLoading(false))
   }, [load])
 
+  const campaignName = useCallback(
+    (content: Content) => campaigns.find((item) => item.id === content.campaignId)?.name ?? null,
+    [campaigns]
+  )
+
+  // Busca primeiro, depois status: as contagens dos filtros refletem o que a busca encontrou.
+  const searched = useMemo(() => {
+    const term = normalize(query.trim())
+    const sorted = [...contents].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    if (!term) return sorted
+    return sorted.filter((content) =>
+      normalize(`${content.title} ${campaignName(content) ?? ''}`).includes(term)
+    )
+  }, [contents, query, campaignName])
+
+  const visible = useMemo(
+    () =>
+      statusFilter === 'all'
+        ? searched
+        : searched.filter((content) => content.status === statusFilter),
+    [searched, statusFilter]
+  )
+
+  const countFor = (status: StatusFilter) =>
+    status === 'all'
+      ? searched.length
+      : searched.filter((content) => content.status === status).length
+
   const removeItem = async (fn: () => Promise<unknown>) => {
     setError(null)
     try {
@@ -116,34 +235,39 @@ export default function StudioPage() {
     if (!title) return
     setError(null)
     setCreating(true)
-    setCreated(null)
     try {
       const content = await api.post<Content>('/api/contents', { title, format })
-      form.reset()
-      await load()
-      setCreated({ id: content.id, title: content.title })
+      // Criar já abre: o próximo passo é sempre escrever o roteiro.
+      router.push(`/contents/${content.id}`)
     } catch (err) {
       setError(errorMessage(err))
-    } finally {
       setCreating(false)
     }
   }
 
+  const clearFilters = () => {
+    setQuery('')
+    setStatusFilter('all')
+  }
+
   return (
     <main className="mx-auto max-w-7xl space-y-6 p-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Edições</h1>
-          <p className="max-w-2xl text-sm text-muted-foreground">
-            Abra uma edição para escrever o roteiro e gerar assets, ou crie uma nova só com título
-            e formato. Marca, produto e campanha são contexto opcional.
-          </p>
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-3xl font-semibold tracking-tight">Edições</h1>
+        <div className="relative w-full sm:w-80">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            aria-label="Buscar edições por título ou campanha"
+            placeholder="Buscar por título ou campanha"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            className="pl-9"
+          />
         </div>
-        {loading ? null : (
-          <Badge variant="secondary">
-            {contents.length} {contents.length === 1 ? 'edição' : 'edições'}
-          </Badge>
-        )}
       </header>
 
       <Onboarding />
@@ -151,185 +275,131 @@ export default function StudioPage() {
       {error ? (
         <div
           role="alert"
-          className="flex gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm"
+          className="flex gap-3 rounded-xl border border-destructive/40 bg-destructive-soft p-3 text-sm"
         >
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
           <div className="space-y-1">
-            <p className="font-medium text-destructive">Não foi possível concluir a ação</p>
+            <p className="font-medium">Não foi possível concluir a ação</p>
             <p className="whitespace-pre-wrap text-muted-foreground">{error}</p>
           </div>
         </div>
       ) : null}
 
-      <Card>
-        <CardHeader>
-          <div className="space-y-1">
-            <CardTitle className="text-base">Nova edição</CardTitle>
-            <p className="text-xs text-muted-foreground">
-              Um passo: só título e formato. Abra em seguida para escrever o roteiro.
-            </p>
+      <form
+        onSubmit={createEdition}
+        className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-5"
+      >
+        <div className="flex min-w-60 flex-1 flex-col gap-1.5">
+          <label htmlFor="edition-title" className="text-sm font-medium">
+            Nova edição
+          </label>
+          <Input
+            id="edition-title"
+            name="title"
+            placeholder="Título — ex.: 3 erros que matam seu roteiro"
+            required
+            className="h-10 text-[15px] md:text-[15px]"
+          />
+        </div>
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1.5 text-sm font-medium">Formato</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {FORMATS.map((item) => {
+              const selected = item.value === format
+              return (
+                <button
+                  key={item.value}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setFormat(item.value)}
+                  className={cn(
+                    'h-10 rounded-full border px-3.5 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    selected
+                      ? 'border-primary bg-warning-soft text-foreground'
+                      : 'border-input text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {item.label}{' '}
+                  <span className="font-mono text-xs text-subtle-foreground">{item.ratio}</span>
+                </button>
+              )
+            })}
           </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <form
-            className="grid gap-3 md:grid-cols-[minmax(0,1fr)_12rem_auto]"
-            onSubmit={createEdition}
-          >
-            <Field
-              htmlFor="edition-title"
-              label="Título"
-              hint="Aparece na lista e no arquivo exportado."
-            >
-              <Input
-                id="edition-title"
-                name="title"
-                placeholder="Ex.: 3 erros que matam seu roteiro"
-                required
-              />
-            </Field>
-            <Field htmlFor="edition-format" label="Formato" hint="Define proporção e uso da peça.">
-              <Select
-                value={format}
-                onValueChange={(value) => value && setFormat(value as ContentFormat)}
-                items={FORMATS.map((item) => ({ value: item, label: FORMAT_LABEL[item] }))}
+        </fieldset>
+        <Button type="submit" size="lg" disabled={creating}>
+          {creating ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+          {creating ? 'Criando…' : 'Criar e abrir'}
+        </Button>
+      </form>
+
+      <section aria-labelledby="lista-edicoes" className="space-y-4">
+        <h2 id="lista-edicoes" className="sr-only">
+          Lista de edições
+        </h2>
+        <div role="group" aria-label="Filtrar por status" className="flex flex-wrap gap-1.5">
+          {(['all', ...CONTENT_STATUSES] as StatusFilter[]).map((status) => {
+            const selected = status === statusFilter
+            return (
+              <button
+                key={status}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setStatusFilter(status)}
+                className={cn(
+                  'h-8 rounded-full border px-3 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  selected
+                    ? 'border-foreground bg-foreground font-medium text-background'
+                    : 'border-border text-muted-foreground hover:text-foreground'
+                )}
               >
-                <SelectTrigger id="edition-format" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {FORMATS.map((item) => (
-                    <SelectItem key={item} value={item}>
-                      {FORMAT_LABEL[item]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <FieldAction>
-              <Button type="submit" disabled={creating}>
-                {creating ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
-                {creating ? 'Criando…' : 'Criar edição'}
-              </Button>
-            </FieldAction>
-          </form>
+                {status === 'all' ? 'Todas' : CONTENT_STATUS_LABEL[status]} · {countFor(status)}
+              </button>
+            )
+          })}
+        </div>
 
-          {created ? (
-            <div
-              role="status"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3"
+        {loading ? (
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-4" aria-hidden="true">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <li key={index} className="h-64 animate-pulse rounded-xl bg-card" />
+            ))}
+          </ul>
+        ) : contents.length === 0 ? (
+          <EmptyState>
+            Nenhuma edição ainda. Dê um título acima e escolha o formato — é só isso para começar.
+          </EmptyState>
+        ) : visible.length === 0 ? (
+          <EmptyState>
+            Nenhuma edição encontrada com esses filtros.{' '}
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="font-medium text-primary underline-offset-4 hover:underline"
             >
-              <p className="text-sm">
-                <span className="font-medium">“{created.title}” criada.</span>{' '}
-                <span className="text-muted-foreground">Abra para escrever o roteiro.</span>
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <Link href={`/contents/${created.id}`} className={buttonVariants({ size: 'sm' })}>
-                  Abrir edição
-                  <ArrowRight className="size-4" aria-hidden="true" />
-                </Link>
-                <Button variant="ghost" size="sm" onClick={() => setCreated(null)}>
-                  Fechar
-                </Button>
-              </div>
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center justify-between text-base">
-            Edições
-            <Badge variant="secondary">{contents.length}</Badge>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <ListSkeleton />
-          ) : contents.length === 0 ? (
-            <EmptyState>
-              Nenhuma edição ainda. Crie a primeira acima — só precisa de título e formato.
-            </EmptyState>
-          ) : (
-            <ul className="divide-y text-sm">
-              {contents.map((content) => {
-                const campaign = campaigns.find((item) => item.id === content.campaignId)
-                return (
-                  <li
-                    key={content.id}
-                    className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5"
-                  >
-                    <Link
-                      href={`/contents/${content.id}`}
-                      className="min-w-0 flex-1 truncate rounded-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {content.title}
-                    </Link>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="outline">{FORMAT_LABEL[content.format]}</Badge>
-                      <span className="max-w-40 truncate text-xs text-muted-foreground">
-                        {campaign?.name ?? 'sem campanha'}
-                      </span>
-                      <Select
-                        value={content.status}
-                        onValueChange={(value) => {
-                          if (value) {
-                            removeItem(() =>
-                              api.patch(`/api/contents/${content.id}`, { status: value })
-                            )
-                          }
-                        }}
-                        items={STATUSES.map((status) => ({
-                          value: status,
-                          label: STATUS_LABEL[status]
-                        }))}
-                      >
-                        <SelectTrigger
-                          aria-label={`Status de ${content.title}`}
-                          className="h-8 w-32"
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {STATUSES.map((status) => (
-                            <SelectItem key={status} value={status}>
-                              {STATUS_LABEL[status]}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <Link
-                        href={`/contents/${content.id}`}
-                        className={buttonVariants({ size: 'sm' })}
-                      >
-                        Abrir
-                        <ArrowRight className="size-4" aria-hidden="true" />
-                      </Link>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`Remover ${content.title}`}
-                        onClick={() => {
-                          if (
-                            !confirmDelete(content.title, [
-                              'Também serão apagados: roteiros e cenas, thumbnails, timeline e render jobs.'
-                            ])
-                          )
-                            return
-                          removeItem(() => api.delete(`/api/contents/${content.id}`))
-                        }}
-                        className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                      >
-                        Remover
-                      </Button>
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+              Limpar busca e filtros
+            </button>
+          </EmptyState>
+        ) : (
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-4">
+            {visible.map((content) => (
+              <EditionCard
+                key={content.id}
+                content={content}
+                campaignName={campaignName(content)}
+                onRemove={() => {
+                  if (
+                    !confirmDelete(content.title, [
+                      'Também serão apagados: roteiros e cenas, thumbnails, timeline e render jobs.'
+                    ])
+                  )
+                    return
+                  void removeItem(() => api.delete(`/api/contents/${content.id}`))
+                }}
+              />
+            ))}
+          </ul>
+        )}
+      </section>
 
       <details
         id="contexto-marketing"

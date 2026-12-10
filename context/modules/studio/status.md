@@ -18,7 +18,25 @@
   worktree com fallback `--force` → remoção manual → `git worktree prune`; o `finish` da
   task no repo principal ignora commits de outras tasks (`task-<n>`) no intervalo
   `startHead..HEAD`.
-- Pendências: nenhuma.
+- Feito: layout de editor nas etapas da edição (task 54) — `components/edition-header.tsx`
+  (breadcrumb Edições › título, formato/status, stepper e slot de ações) nas 3 etapas, todas com
+  `max-w-7xl`; Thumbnail com canvas fixo à esquerda (nome + Salvar/Exportar + variações) e painel
+  em abas Texto · Fundo · Gerar com IA; Vídeo com preview limitado a 58vh e fixo ao lado de
+  Clipes/Legendas/Overlays/Áudio/Exportar em ≥ xl; `devIndicators: false` no Next.
+- Feito: sistema visual v2 + nova home (task 55) — tokens em `globals.css` (superfícies
+  #0E0E10→#2A2A30, texto em 3 níveis, âmbar só na ação, sucesso/informação/aviso/erro com fundo
+  suave), cartões com raio 14, controles com 36px, Geist Mono para números; `StatusBadge`
+  (ponto/check + texto); navegação "Biblioteca" e "Assistentes"; home com busca sem acento,
+  filtros por status com contagem, formato em botões, "Criar e abrir" e edições em cartões;
+  status passa a ser alterado no cabeçalho da edição. Referência visual: canvas
+  "Meu Editor — proposta de design" (artifact JzeYXaGnES6KJSeB5VVR9d).
+- Feito: editor de thumbnail v2 (task 56) — "Alterações não salvas" no cabeçalho, Ctrl+S
+  salva a variação (sem duplicar quando nada mudou), confirmação ao sair por link interno ou
+  ao fechar/recarregar; família por amostras na própria fonte, peso/alinhamento/posição em
+  botões segmentados (`components/segmented.tsx`, radiogroup com setas); variações salvas em
+  faixa de miniaturas, com a carregada marcada como "Em edição".
+- Pendências: achados 5–16 de `context/features/app-desktop/ux-review.md`; prancheta
+  "Editor de vídeo" (linha do tempo com faixas, inspetor de legenda).
 - Decisões:
   - `runMigrations` desliga `PRAGMA foreign_keys` antes do `BEGIN` e restaura ao final de cada
     migração — sem isso o `DROP TABLE` das tabelas antigas cascatearia os filhos.
@@ -31,5 +49,10 @@
     marca/produto/campanha", "as edições não são apagadas") em vez de prometer cascata.
   - Harness: commit de outra task é reconhecido pelo `task-<n>` no assunto do squash merge;
     commits sem número (ajuste manual) continuam contando no escopo.
+  - Status da edição só muda dentro da edição (cabeçalho); na home é leitura, para evitar
+    troca acidental com um clique.
+  - Abas da thumbnail usam `keepMounted`: trocar de aba não descarta formulário nem upload.
+  - Painel lateral usa container queries (`@container`/`@lg:`): o mesmo form da IA empilha na
+    coluna de 24rem e volta a ter colunas quando o painel ocupa a largura toda (< lg).
   - Harness: a limpeza da worktree só força remoção depois do merge confirmado — gate que
     falha preserva a worktree para inspeção (sem mudança em `--keep`/`--skip-gates`).

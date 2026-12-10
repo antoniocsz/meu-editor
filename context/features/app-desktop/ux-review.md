@@ -34,6 +34,17 @@ do código de `apps/web/src`. Severidade na escala de Nielsen: **4** catastrófi
 | 16 | 1 | H4 | Microcopy | "1 variações", "0 roteiro(s)", "1 marcas · 1 produtos", botões ora "Remover", ora "remover/editar/fechar"; marca "meu-editor" na sidebar e "Meu Editor" na janela. | Função `plural()` única; botões sempre com inicial maiúscula; nome do produto padronizado. |
 | 17 | 1 | H8 | Desktop em modo dev | O indicador "N" do Next aparece no canto inferior esquerdo. | `devIndicators: false` no `next.config.ts` (some sozinho no `pnpm desktop:prod`). |
 
+## Andamento
+
+- **Feito (task 54, 2026-12-09):** achados 1, 3, 4 e 17 — cabeçalho comum `EditionHeader`,
+  thumbnail com canvas fixo + abas, vídeo com preview limitado e lado a lado, largura única e
+  indicador do Next desligado.
+- **Feito (task 55, 2026-12-09):** achado 11 (status sai da lista da home) e parte do 13
+  (busca e filtro em Edições); renomeações do achado 9 na navegação.
+- **Feito (task 56, 2026-12-09):** achado 2 (alterações não salvas, Ctrl+S e aviso ao sair na
+  thumbnail).
+- **Próximo:** achado 5 (chaves de API em Configurações no app desktop) e o editor de vídeo.
+
 ## Ordem sugerida
 
 1. **Layout de editor** (achados 1, 3, 4): é o maior ganho de uso — ver o resultado enquanto edita.

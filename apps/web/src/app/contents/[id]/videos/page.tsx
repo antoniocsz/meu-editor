@@ -12,7 +12,7 @@ import type {
   VideoProject
 } from '@saas/contracts'
 import { AlertTriangle, ArrowDown, ArrowUp, Loader2, Save, Trash2 } from 'lucide-react'
-import { ContentFlow } from '@/components/content-flow'
+import { EDITION_PAGE_CLASS, EditionHeader } from '@/components/edition-header'
 import { FieldHint, FieldLabel } from '@/components/field-hint'
 import { api, errorMessage } from '@/lib/api'
 import { PreviewPlayer } from '@/components/timeline/preview-player'
@@ -56,6 +56,10 @@ const STATUS_LABEL: Record<RenderJob['status'], string> = {
   running: 'renderizando',
   done: 'concluído',
   error: 'falhou'
+}
+
+function plural(count: number, one: string, many: string) {
+  return `${count} ${count === 1 ? one : many}`
 }
 
 export default function VideoPage() {
@@ -181,17 +185,13 @@ export default function VideoPage() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-6">
-      <header className="space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="space-y-1">
-            <h1 className="text-2xl font-semibold tracking-tight">Timeline</h1>
-            <p className="text-sm text-muted-foreground">
-              {project.width}×{project.height} · {project.clips.length} clipes ·{' '}
-              {project.captions.length} legendas · {project.overlays.length} overlays
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+    <main className={EDITION_PAGE_CLASS}>
+      <EditionHeader
+        contentId={contentId}
+        current="video"
+        detail={`${project.width}×${project.height} · ${plural(project.clips.length, 'clipe', 'clipes')} · ${plural(project.captions.length, 'legenda', 'legendas')}`}
+        actions={
+          <>
             {dirty ? (
               <Badge className="border-primary/30 bg-primary/10 text-primary">alterações não salvas</Badge>
             ) : null}
@@ -203,14 +203,8 @@ export default function VideoPage() {
               )}
               {dirty ? 'Salvar timeline' : 'Timeline salva'}
             </Button>
-          </div>
-        </div>
-      </header>
-
-      <ContentFlow
-        contentId={contentId}
-        current="video"
-        detail={`${project.clips.length} clipes · ${project.captions.length} legendas`}
+          </>
+        }
       />
 
       {error ? (
@@ -229,308 +223,313 @@ export default function VideoPage() {
         {message}
       </p>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Preview</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <PreviewPlayer
-            clips={project.clips}
-            captions={project.captions}
-            overlays={project.overlays}
-            audioAssetId={project.audioAssetId}
-            audioVolume={project.audioVolume}
-            width={project.width}
-            height={project.height}
-          />
-        </CardContent>
-      </Card>
+      {/* Preview fixo ao lado em telas largas: editar a timeline sem perder o vídeo de vista. */}
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <Card className="xl:sticky xl:top-4">
+          <CardHeader>
+            <CardTitle>Preview</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <PreviewPlayer
+              clips={project.clips}
+              captions={project.captions}
+              overlays={project.overlays}
+              audioAssetId={project.audioAssetId}
+              audioVolume={project.audioVolume}
+              width={project.width}
+              height={project.height}
+            />
+          </CardContent>
+        </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center justify-between text-base">
-            Clipes
-            <Badge variant="secondary">{project.clips.length}</Badge>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="w-64 space-y-1">
-              <FieldLabel htmlFor="clip-asset" hint="Só assets do tipo vídeo entram na timeline. Envie outros em Assets.">Vídeo da biblioteca</FieldLabel>
-              <Select
-                value={assetId}
-                onValueChange={(value) => setAssetId(value ?? '')}
-                items={videos.map((video) => ({ value: video.id, label: video.name }))}
-              >
-                <SelectTrigger id="clip-asset">
-                  <SelectValue placeholder="escolha um vídeo" />
-                </SelectTrigger>
-                <SelectContent>
-                  {videos.map((video) => (
-                    <SelectItem key={video.id} value={video.id}>
-                      {video.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <Button onClick={addClip} disabled={!assetId}>
-              Adicionar clipe
-            </Button>
+        <div className="min-w-0 space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center justify-between text-base">
+                Clipes
+                <Badge variant="secondary">{project.clips.length}</Badge>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="w-64 space-y-1">
+                  <FieldLabel htmlFor="clip-asset" hint="Só assets do tipo vídeo entram na timeline. Envie outros na Biblioteca.">Vídeo da biblioteca</FieldLabel>
+                  <Select
+                    value={assetId}
+                    onValueChange={(value) => setAssetId(value ?? '')}
+                    items={videos.map((video) => ({ value: video.id, label: video.name }))}
+                  >
+                    <SelectTrigger id="clip-asset">
+                      <SelectValue placeholder="escolha um vídeo" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {videos.map((video) => (
+                        <SelectItem key={video.id} value={video.id}>
+                          {video.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button onClick={addClip} disabled={!assetId}>
+                  Adicionar clipe
+                </Button>
+              </div>
+
+              {project.clips.length === 0 ? (
+                <p className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">
+                  Nenhum clipe ainda. Escolha um vídeo da biblioteca e clique em “Adicionar clipe”.
+                </p>
+              ) : null}
+
+              {project.clips.map((clip, index) => (
+                <div
+                  key={clip.id}
+                  className="grid gap-3 rounded-lg border p-3 md:grid-cols-[1fr_repeat(3,110px)_auto]"
+                >
+                  <div className="self-center text-sm font-medium">
+                    {index + 1}. {clip.name}
+                  </div>
+                  <div className="space-y-1">
+                    <FieldLabel htmlFor={`clip-${clip.id}-start`} hint="Segundo inicial do trecho usado deste clipe.">Início (s)</FieldLabel>
+                    <NumberInput
+                      id={`clip-${clip.id}-start`}
+                      value={clip.trimStart}
+                      min={0}
+                      onCommit={(value) => updateClip(clip.id, { trimStart: value })}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <FieldLabel htmlFor={`clip-${clip.id}-end`} hint="Segundo final; precisa ser maior que o início e caber no vídeo.">Fim (s)</FieldLabel>
+                    <NumberInput
+                      id={`clip-${clip.id}-end`}
+                      value={clip.trimEnd}
+                      min={0}
+                      onCommit={(value) => updateClip(clip.id, { trimEnd: value })}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <FieldLabel htmlFor={`clip-${clip.id}-volume`} hint="0 = mudo, 1 = volume original, 2 = dobro.">Volume</FieldLabel>
+                    <NumberInput
+                      id={`clip-${clip.id}-volume`}
+                      value={clip.volume ?? 1}
+                      min={0}
+                      max={2}
+                      onCommit={(value) => updateClip(clip.id, { volume: value })}
+                    />
+                  </div>
+                  <div className="flex items-center gap-1 self-end">
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      aria-label={`Mover ${clip.name} para cima`}
+                      disabled={index === 0}
+                      onClick={() => moveClip(index, -1)}
+                    >
+                      <ArrowUp className="size-4" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      aria-label={`Mover ${clip.name} para baixo`}
+                      disabled={index === project.clips.length - 1}
+                      onClick={() => moveClip(index, 1)}
+                    >
+                      <ArrowDown className="size-4" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Remover clipe ${clip.name}`}
+                      className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                      onClick={() => set({ clips: project.clips.filter((item) => item.id !== clip.id) })}
+                    >
+                      <Trash2 className="size-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          <div className="grid gap-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-1.5">
+                  Legendas
+                  <FieldHint text="Texto e tempos (início/fim) em segundos da timeline. Todos aparecem no preview e no render." />
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <CaptionForm
+                  onAdd={(caption) => set({ captions: [...project.captions, caption] })}
+                  captions={project.captions}
+                  onRemove={(id) => set({ captions: project.captions.filter((caption) => caption.id !== id) })}
+                />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-1.5">
+                  Overlays
+                  <FieldHint text="Texto de destaque posicionado no topo, centro ou base, entre os tempos informados." />
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <OverlayForm
+                  onAdd={(overlay) => set({ overlays: [...project.overlays, overlay] })}
+                  overlays={project.overlays}
+                  onRemove={(id) => set({ overlays: project.overlays.filter((overlay) => overlay.id !== id) })}
+                />
+              </CardContent>
+            </Card>
           </div>
 
-          {project.clips.length === 0 ? (
-            <p className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">
-              Nenhum clipe ainda. Escolha um vídeo da biblioteca e clique em “Adicionar clipe”.
-            </p>
-          ) : null}
-
-          {project.clips.map((clip, index) => (
-            <div
-              key={clip.id}
-              className="grid gap-3 rounded-lg border p-3 md:grid-cols-[1fr_repeat(3,110px)_auto]"
-            >
-              <div className="self-center text-sm font-medium">
-                {index + 1}. {clip.name}
+          <Card>
+            <CardHeader>
+              <CardTitle>Áudio</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-wrap items-end gap-3">
+              <div className="w-64 space-y-1">
+                <FieldLabel htmlFor="audio-asset" hint="Trilha separada dos clipes; o áudio dos clipes continua tocando.">Faixa de áudio</FieldLabel>
+                <Select
+                  value={project.audioAssetId ?? 'none'}
+                  onValueChange={(value) => set({ audioAssetId: value === 'none' ? null : value })}
+                  items={[
+                    { value: 'none', label: 'sem áudio' },
+                    ...audios.map((audio) => ({ value: audio.id, label: audio.name }))
+                  ]}
+                >
+                  <SelectTrigger id="audio-asset">
+                    <SelectValue placeholder="sem áudio" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">sem áudio</SelectItem>
+                    {audios.map((audio) => (
+                      <SelectItem key={audio.id} value={audio.id}>
+                        {audio.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
-              <div className="space-y-1">
-                <FieldLabel htmlFor={`clip-${clip.id}-start`} hint="Segundo inicial do trecho usado deste clipe.">Início (s)</FieldLabel>
+              <div className="w-32 space-y-1">
+                <FieldLabel htmlFor="audio-volume" hint="0–2; aplica-se só à trilha externa.">Volume</FieldLabel>
                 <NumberInput
-                  id={`clip-${clip.id}-start`}
-                  value={clip.trimStart}
-                  min={0}
-                  onCommit={(value) => updateClip(clip.id, { trimStart: value })}
-                />
-              </div>
-              <div className="space-y-1">
-                <FieldLabel htmlFor={`clip-${clip.id}-end`} hint="Segundo final; precisa ser maior que o início e caber no vídeo.">Fim (s)</FieldLabel>
-                <NumberInput
-                  id={`clip-${clip.id}-end`}
-                  value={clip.trimEnd}
-                  min={0}
-                  onCommit={(value) => updateClip(clip.id, { trimEnd: value })}
-                />
-              </div>
-              <div className="space-y-1">
-                <FieldLabel htmlFor={`clip-${clip.id}-volume`} hint="0 = mudo, 1 = volume original, 2 = dobro.">Volume</FieldLabel>
-                <NumberInput
-                  id={`clip-${clip.id}-volume`}
-                  value={clip.volume ?? 1}
+                  id="audio-volume"
+                  value={project.audioVolume}
                   min={0}
                   max={2}
-                  onCommit={(value) => updateClip(clip.id, { volume: value })}
+                  onCommit={(value) => set({ audioVolume: value })}
                 />
               </div>
-              <div className="flex items-center gap-1 self-end">
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label={`Mover ${clip.name} para cima`}
-                  disabled={index === 0}
-                  onClick={() => moveClip(index, -1)}
-                >
-                  <ArrowUp className="size-4" aria-hidden="true" />
-                </Button>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label={`Mover ${clip.name} para baixo`}
-                  disabled={index === project.clips.length - 1}
-                  onClick={() => moveClip(index, 1)}
-                >
-                  <ArrowDown className="size-4" aria-hidden="true" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Remover clipe ${clip.name}`}
-                  className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                  onClick={() => set({ clips: project.clips.filter((item) => item.id !== clip.id) })}
-                >
-                  <Trash2 className="size-4" aria-hidden="true" />
-                </Button>
-              </div>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+              {audios.length === 0 ? (
+                <p className="w-full text-xs text-muted-foreground">
+                  Nenhum áudio na biblioteca. Envie um arquivo na Biblioteca para adicionar uma faixa.
+                </p>
+              ) : null}
+            </CardContent>
+          </Card>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-1.5">
-              Legendas
-              <FieldHint text="Texto e tempos (início/fim) em segundos da timeline. Todos aparecem no preview e no render." />
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <CaptionForm
-              onAdd={(caption) => set({ captions: [...project.captions, caption] })}
-              captions={project.captions}
-              onRemove={(id) => set({ captions: project.captions.filter((caption) => caption.id !== id) })}
-            />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-1.5">
-              Overlays
-              <FieldHint text="Texto de destaque posicionado no topo, centro ou base, entre os tempos informados." />
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <OverlayForm
-              onAdd={(overlay) => set({ overlays: [...project.overlays, overlay] })}
-              overlays={project.overlays}
-              onRemove={(id) => set({ overlays: project.overlays.filter((overlay) => overlay.id !== id) })}
-            />
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Exportar</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="w-40 space-y-1">
-              <FieldLabel htmlFor="render-format" hint="9:16 vertical, 16:9 horizontal, 1:1 quadrado.">Formato</FieldLabel>
-              <Select
-                value={format}
-                onValueChange={(value) => value && setFormat(value as RenderFormat)}
-                items={[
-                  { value: '9:16', label: '9:16 (vertical)' },
-                  { value: '16:9', label: '16:9 (horizontal)' },
-                  { value: '1:1', label: '1:1 (quadrado)' }
-                ]}
-              >
-                <SelectTrigger id="render-format">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="9:16">9:16 (vertical)</SelectItem>
-                  <SelectItem value="16:9">16:9 (horizontal)</SelectItem>
-                  <SelectItem value="1:1">1:1 (quadrado)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <Button
-              onClick={() => void render()}
-              disabled={project.clips.length === 0 || saving || activeJob}
-            >
-              {activeJob ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
-              {activeJob ? 'Renderizando…' : dirty ? 'Salvar e renderizar' : 'Renderizar'}
-            </Button>
-          </div>
-          {dirty ? (
-            <p className="text-xs text-muted-foreground">
-              Há alterações não salvas — renderizar salva a timeline antes de enviar.
-            </p>
-          ) : null}
-
-          <div aria-live="polite" className="space-y-2">
-            {jobs.length === 0 ? (
-              <p className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">
-                Nenhum render ainda. Monte a timeline e clique em “Renderizar”.
-              </p>
-            ) : null}
-            {jobs.map((job) => (
-              <div
-                key={job.id}
-                className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-xs"
-              >
-                <span className="flex flex-wrap items-center gap-2">
-                  <Badge variant="outline">{job.format}</Badge>
-                  <span
-                    className={
-                      job.status === 'done'
-                        ? 'text-emerald-400'
-                        : job.status === 'error'
-                          ? 'text-destructive'
-                          : 'text-primary'
-                    }
+          <Card>
+            <CardHeader>
+              <CardTitle>Exportar</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="w-40 space-y-1">
+                  <FieldLabel htmlFor="render-format" hint="9:16 vertical, 16:9 horizontal, 1:1 quadrado.">Formato</FieldLabel>
+                  <Select
+                    value={format}
+                    onValueChange={(value) => value && setFormat(value as RenderFormat)}
+                    items={[
+                      { value: '9:16', label: '9:16 (vertical)' },
+                      { value: '16:9', label: '16:9 (horizontal)' },
+                      { value: '1:1', label: '1:1 (quadrado)' }
+                    ]}
                   >
-                    {STATUS_LABEL[job.status]}
-                  </span>
-                  {job.error ? (
-                    <span className="max-w-md truncate text-destructive" title={job.error}>
-                      {job.error}
-                    </span>
-                  ) : null}
-                </span>
-                {job.status === 'done' ? (
-                  <span className="flex gap-3">
-                    <a
-                      className="underline underline-offset-4 hover:text-foreground"
-                      href={`/api/render-jobs/${job.id}/file`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      baixar mp4
-                    </a>
-                    <a
-                      className="underline underline-offset-4 hover:text-foreground"
-                      href={`/api/render-jobs/${job.id}/package`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      pacote json
-                    </a>
-                  </span>
-                ) : null}
+                    <SelectTrigger id="render-format">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="9:16">9:16 (vertical)</SelectItem>
+                      <SelectItem value="16:9">16:9 (horizontal)</SelectItem>
+                      <SelectItem value="1:1">1:1 (quadrado)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button
+                  onClick={() => void render()}
+                  disabled={project.clips.length === 0 || saving || activeJob}
+                >
+                  {activeJob ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+                  {activeJob ? 'Renderizando…' : dirty ? 'Salvar e renderizar' : 'Renderizar'}
+                </Button>
               </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+              {dirty ? (
+                <p className="text-xs text-muted-foreground">
+                  Há alterações não salvas — renderizar salva a timeline antes de enviar.
+                </p>
+              ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Áudio</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-wrap items-end gap-3">
-          <div className="w-64 space-y-1">
-            <FieldLabel htmlFor="audio-asset" hint="Trilha separada dos clipes; o áudio dos clipes continua tocando.">Faixa de áudio</FieldLabel>
-            <Select
-              value={project.audioAssetId ?? 'none'}
-              onValueChange={(value) => set({ audioAssetId: value === 'none' ? null : value })}
-              items={[
-                { value: 'none', label: 'sem áudio' },
-                ...audios.map((audio) => ({ value: audio.id, label: audio.name }))
-              ]}
-            >
-              <SelectTrigger id="audio-asset">
-                <SelectValue placeholder="sem áudio" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">sem áudio</SelectItem>
-                {audios.map((audio) => (
-                  <SelectItem key={audio.id} value={audio.id}>
-                    {audio.name}
-                  </SelectItem>
+              <div aria-live="polite" className="space-y-2">
+                {jobs.length === 0 ? (
+                  <p className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">
+                    Nenhum render ainda. Monte a timeline e clique em “Renderizar”.
+                  </p>
+                ) : null}
+                {jobs.map((job) => (
+                  <div
+                    key={job.id}
+                    className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-xs"
+                  >
+                    <span className="flex flex-wrap items-center gap-2">
+                      <Badge variant="outline">{job.format}</Badge>
+                      <span
+                        className={
+                          job.status === 'done'
+                            ? 'text-emerald-400'
+                            : job.status === 'error'
+                              ? 'text-destructive'
+                              : 'text-primary'
+                        }
+                      >
+                        {STATUS_LABEL[job.status]}
+                      </span>
+                      {job.error ? (
+                        <span className="max-w-md truncate text-destructive" title={job.error}>
+                          {job.error}
+                        </span>
+                      ) : null}
+                    </span>
+                    {job.status === 'done' ? (
+                      <span className="flex gap-3">
+                        <a
+                          className="underline underline-offset-4 hover:text-foreground"
+                          href={`/api/render-jobs/${job.id}/file`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          baixar mp4
+                        </a>
+                        <a
+                          className="underline underline-offset-4 hover:text-foreground"
+                          href={`/api/render-jobs/${job.id}/package`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          pacote json
+                        </a>
+                      </span>
+                    ) : null}
+                  </div>
                 ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="w-32 space-y-1">
-            <FieldLabel htmlFor="audio-volume" hint="0–2; aplica-se só à trilha externa.">Volume</FieldLabel>
-            <NumberInput
-              id="audio-volume"
-              value={project.audioVolume}
-              min={0}
-              max={2}
-              onCommit={(value) => set({ audioVolume: value })}
-            />
-          </div>
-          {audios.length === 0 ? (
-            <p className="w-full text-xs text-muted-foreground">
-              Nenhum áudio na biblioteca. Envie um arquivo em Assets para adicionar uma faixa.
-            </p>
-          ) : null}
-        </CardContent>
-      </Card>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
     </main>
   )
 }

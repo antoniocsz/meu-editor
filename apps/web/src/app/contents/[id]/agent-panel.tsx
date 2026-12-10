@@ -69,7 +69,7 @@ export function AgentPanel({ contentId }: { contentId: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Agentes</CardTitle>
+        <CardTitle>Assistentes</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid gap-3 md:grid-cols-2">

@@ -130,7 +130,7 @@ export default function AssetsPage() {
     <main className="mx-auto max-w-7xl space-y-6 p-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Assets</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Biblioteca</h1>
           <p className="max-w-xl text-sm text-muted-foreground">
             Imagens, vídeos, áudios e documentos locais usados nos conteúdos.
           </p>

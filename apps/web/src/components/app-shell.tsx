@@ -9,8 +9,8 @@ import { cn } from '@/lib/utils'
 
 const NAV_ITEMS = [
   { href: '/', label: 'Edições', icon: Clapperboard },
-  { href: '/assets', label: 'Assets', icon: LibraryBig },
-  { href: '/agentes', label: 'Agentes', icon: Bot },
+  { href: '/assets', label: 'Biblioteca', icon: LibraryBig },
+  { href: '/agentes', label: 'Assistentes', icon: Bot },
   { href: '/configuracoes', label: 'Configurações', icon: Settings }
 ] as const
 
@@ -45,7 +45,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="grid size-7 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground">
               <Clapperboard className="size-4" aria-hidden="true" />
             </span>
-            <span className="truncate">meu-editor</span>
+            <span className="truncate">Meu Editor</span>
           </Link>
 
           <Button
