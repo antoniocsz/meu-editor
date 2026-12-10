@@ -30,13 +30,14 @@ export function FieldLabel({
   children
 }: {
   htmlFor?: string
-  hint: string
+  /** Só para termo ou regra que não é óbvia; campo autoexplicativo fica sem o (i). */
+  hint?: string | undefined
   children: React.ReactNode
 }) {
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex min-h-4 items-center gap-1.5">
       <Label htmlFor={htmlFor}>{children}</Label>
-      <FieldHint text={hint} />
+      {hint ? <FieldHint text={hint} /> : null}
     </div>
   )
 }

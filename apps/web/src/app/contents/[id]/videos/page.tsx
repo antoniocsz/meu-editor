@@ -607,7 +607,7 @@ function Inspector({
           counter={`${index + 1} de ${list.length}`}
         >
           <div className="space-y-1">
-            <FieldLabel htmlFor="item-text" hint={isCaption ? 'Aparece na base do vídeo, no preview e no render.' : 'Texto grande, no topo, meio ou base do vídeo.'}>Texto</FieldLabel>
+            <FieldLabel htmlFor="item-text">Texto</FieldLabel>
             <Textarea
               id="item-text"
               rows={3}
@@ -617,11 +617,11 @@ function Inspector({
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1">
-              <FieldLabel htmlFor="item-start" hint="Segundo da timeline em que aparece.">Início (s)</FieldLabel>
+              <FieldLabel htmlFor="item-start">Início (s)</FieldLabel>
               <NumberInput id="item-start" value={item.start} min={0} onCommit={(value) => update({ start: value })} />
             </div>
             <div className="space-y-1">
-              <FieldLabel htmlFor="item-end" hint="Segundo da timeline em que some.">Fim (s)</FieldLabel>
+              <FieldLabel htmlFor="item-end">Fim (s)</FieldLabel>
               <NumberInput id="item-end" value={item.end} min={0} onCommit={(value) => update({ end: value })} />
             </div>
           </div>
@@ -641,7 +641,7 @@ function Inspector({
           </Button>
           {!isCaption && 'position' in item ? (
             <div className="space-y-1.5">
-              <FieldLabel hint="Onde o destaque aparece no quadro.">Posição</FieldLabel>
+              <FieldLabel>Posição</FieldLabel>
               <Segmented
                 label="Posição do destaque"
                 value={item.position}

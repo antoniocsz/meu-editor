@@ -599,7 +599,7 @@ export default function ThumbnailsPage() {
           <Card>
             <CardContent className="space-y-3">
               <div className="space-y-1">
-                <FieldLabel htmlFor="thumb-name" hint="Como essa variação aparece na faixa de variações salvas. Ctrl+S salva.">Nome da variação</FieldLabel>
+                <FieldLabel htmlFor="thumb-name">Nome da variação</FieldLabel>
                 <Input id="thumb-name" value={name} onChange={(event) => setName(event.target.value)} />
               </div>
               <ThumbnailCanvas config={config} backgroundUrl={backgroundUrl} canvasRef={canvasRef} />
@@ -660,7 +660,7 @@ export default function ThumbnailsPage() {
               {/* keepMounted: trocar de aba não pode descartar o que foi digitado. */}
               <TabsContent value="texto" keepMounted className="space-y-3 pt-2">
                 <div className="space-y-1">
-                  <FieldLabel htmlFor="thumb-title" hint="Texto principal, quebrado em até 3 linhas.">Título</FieldLabel>
+                  <FieldLabel htmlFor="thumb-title">Título</FieldLabel>
                   <Textarea
                     id="thumb-title"
                     rows={2}
@@ -669,7 +669,7 @@ export default function ThumbnailsPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <FieldLabel htmlFor="thumb-subtitle" hint="Texto de apoio, em até 2 linhas.">Subtítulo</FieldLabel>
+                  <FieldLabel htmlFor="thumb-subtitle">Subtítulo</FieldLabel>
                   <Textarea
                     id="thumb-subtitle"
                     rows={2}
@@ -679,7 +679,7 @@ export default function ThumbnailsPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <FieldLabel htmlFor="thumb-title-size" hint="Tamanho da fonte do título em pixels.">Título (px)</FieldLabel>
+                    <FieldLabel htmlFor="thumb-title-size">Título (px)</FieldLabel>
                     <Input
                       id="thumb-title-size"
                       type="number"
@@ -690,7 +690,7 @@ export default function ThumbnailsPage() {
                     />
                   </div>
                   <div className="space-y-1">
-                    <FieldLabel htmlFor="thumb-sub-size" hint="Tamanho da fonte do subtítulo em pixels.">Subtítulo (px)</FieldLabel>
+                    <FieldLabel htmlFor="thumb-sub-size">Subtítulo (px)</FieldLabel>
                     <Input
                       id="thumb-sub-size"
                       type="number"
@@ -705,7 +705,7 @@ export default function ThumbnailsPage() {
                 <div className="space-y-3 border-t pt-3">
                   <p className="text-xs font-medium text-muted-foreground">Tipografia</p>
                   <div className="space-y-1.5">
-                    <FieldLabel hint="Fonte do título e do subtítulo; o PNG exporta com a mesma fonte da prévia.">Família</FieldLabel>
+                    <FieldLabel>Família</FieldLabel>
                     <Segmented
                       label="Família da fonte"
                       value={fontFamily}
@@ -737,7 +737,7 @@ export default function ThumbnailsPage() {
                   </div>
                   <div className="grid grid-cols-1 gap-2 @xs:grid-cols-[minmax(0,1fr)_6rem]">
                     <div className="space-y-1.5">
-                      <FieldLabel hint="Alinhamento horizontal do bloco de texto no canvas.">Alinhamento</FieldLabel>
+                      <FieldLabel>Alinhamento</FieldLabel>
                       <Segmented
                         label="Alinhamento do texto"
                         value={align}
@@ -746,7 +746,7 @@ export default function ThumbnailsPage() {
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <FieldLabel htmlFor="thumb-line-height" hint="Multiplicador da altura da linha: 1.05 é o padrão; abaixo disso as linhas se aproximam.">Espaçamento entre linhas</FieldLabel>
+                      <FieldLabel htmlFor="thumb-line-height" hint="Espaço entre as linhas do texto: 1.05 é o padrão; menor aproxima as linhas.">Espaçamento</FieldLabel>
                       <Input
                         id="thumb-line-height"
                         type="number"
@@ -768,7 +768,7 @@ export default function ThumbnailsPage() {
                     </div>
                   </div>
                   <div className="space-y-1.5">
-                    <FieldLabel hint="Posição vertical do bloco de texto: topo, meio ou base do canvas.">Posição</FieldLabel>
+                    <FieldLabel>Posição</FieldLabel>
                     <Segmented
                       label="Posição vertical do texto"
                       value={verticalAlign}
@@ -787,7 +787,7 @@ export default function ThumbnailsPage() {
                         onChange={(event) => setConfig({ ...config, uppercase: event.target.checked })}
                         className="size-4 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       />
-                      <FieldLabel htmlFor="thumb-uppercase" hint="Desenha título e subtítulo em MAIÚSCULAS, sem alterar o texto digitado.">Caixa alta</FieldLabel>
+                      <FieldLabel htmlFor="thumb-uppercase">Caixa alta</FieldLabel>
                     </div>
                     <div className="flex min-h-11 items-center gap-2 sm:min-h-9">
                       <input
@@ -797,12 +797,12 @@ export default function ThumbnailsPage() {
                         onChange={(event) => setConfig({ ...config, shadow: event.target.checked })}
                         className="size-4 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       />
-                      <FieldLabel htmlFor="thumb-shadow" hint="Sombra suave atrás do texto para separá-lo da imagem de fundo.">Sombra</FieldLabel>
+                      <FieldLabel htmlFor="thumb-shadow">Sombra</FieldLabel>
                     </div>
                   </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <div className="space-y-1">
-                      <FieldLabel htmlFor="thumb-stroke-width" hint="Espessura do contorno em pixels; 0 desliga o contorno.">Contorno (px)</FieldLabel>
+                      <FieldLabel htmlFor="thumb-stroke-width">Contorno (px)</FieldLabel>
                       <Input
                         id="thumb-stroke-width"
                         type="number"
@@ -822,7 +822,7 @@ export default function ThumbnailsPage() {
                       />
                     </div>
                     <div className="space-y-1">
-                      <FieldLabel htmlFor="thumb-stroke-color" hint="Cor do contorno; só vale com largura maior que 0.">Cor do contorno</FieldLabel>
+                      <FieldLabel htmlFor="thumb-stroke-color">Cor do contorno</FieldLabel>
                       <Input
                         id="thumb-stroke-color"
                         type="color"
@@ -842,7 +842,7 @@ export default function ThumbnailsPage() {
 
               <TabsContent value="fundo" keepMounted className="space-y-3 pt-2">
                 <div className="space-y-1">
-                  <FieldLabel htmlFor="thumb-bg-asset" hint="Imagem que preenche o fundo; sem ela, usa a cor sólida.">Imagem de fundo</FieldLabel>
+                  <FieldLabel htmlFor="thumb-bg-asset">Imagem de fundo</FieldLabel>
                   <Select
                     value={config.backgroundAssetId ?? 'none'}
                     onValueChange={(value) =>
@@ -867,7 +867,7 @@ export default function ThumbnailsPage() {
                   </Select>
                 </div>
                 <div className="space-y-1">
-                  <FieldLabel htmlFor="thumb-bg" hint="Usada quando não há imagem de fundo.">Cor de fundo</FieldLabel>
+                  <FieldLabel htmlFor="thumb-bg">Cor de fundo</FieldLabel>
                   <Input
                     id="thumb-bg"
                     type="color"
@@ -1016,7 +1016,6 @@ export default function ThumbnailsPage() {
                       <Field
                         htmlFor="art-reference-file"
                         label="Enviar nova"
-                        hint={`Vira asset deste conteúdo. Imagem até ${REFERENCE_MAX_MB} MB.`}
                       >
                         <FileInput
                           key={referenceUploadKey}

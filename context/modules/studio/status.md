@@ -66,7 +66,10 @@
   por título e ações, setas + Enter, atalhos no rodapé; botão "Buscar" na barra lateral) e
   Ctrl/⌘+N (vai para Edições via `/?nova=1` e foca "Nova edição"). Biblioteca com busca por
   nome/tag e filtro por tipo com contagem (thumbnail conta como imagem).
-- Pendências: achados 10 e 15 de `context/features/app-desktop/ux-review.md`. No celular o inspetor
+- Feito: menos ícones de ajuda (task 63) — `hint` opcional em `FieldLabel`/`Field`; (i) só onde
+  o termo ou a regra não é óbvia (60 → 30; thumbnail 24 → 9). "Espaçamento entre linhas" vira
+  "Espaçamento" para caber na coluna.
+- Pendências: achado 10 de `context/features/app-desktop/ux-review.md`. No celular o inspetor
   fica acima da linha do tempo (selecionar um bloco não rola até ele).
 - Decisões:
   - `runMigrations` desliga `PRAGMA foreign_keys` antes do `BEGIN` e restaura ao final de cada

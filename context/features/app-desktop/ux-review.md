@@ -55,7 +55,9 @@ do código de `apps/web/src`. Severidade na escala de Nielsen: **4** catastrófi
   edição; versões anteriores recolhidas.
 - **Feito (task 62, 2026-12-09):** achado 13 — Ctrl+K (busca rápida), Ctrl+N (nova edição), busca e
   filtro por tipo na Biblioteca. Fica de fora "Usar nesta edição" nos arquivos.
-- **Próximo:** menos ícones (i) (15); depois, instalador Windows.
+- **Feito (task 63, 2026-12-09):** achado 15 — (i) só onde o termo não é óbvio (60 → 30).
+- **Próximo:** instalador Windows. O achado 10 já foi coberto pelo inspetor do vídeo (task 57):
+  "Início (s)"/"Fim (s)" com label visível.
 
 ## Ordem sugerida
 

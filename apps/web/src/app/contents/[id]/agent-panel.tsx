@@ -119,7 +119,7 @@ export function AgentPanel({ contentId }: { contentId: string }) {
         </div>
 
         <div className="space-y-1">
-          <FieldLabel htmlFor="agent-prompt" hint="Descreva o que você quer; o assistente responde em texto.">Pedido</FieldLabel>
+          <FieldLabel htmlFor="agent-prompt">Pedido</FieldLabel>
           <Textarea
             id="agent-prompt"
             rows={3}

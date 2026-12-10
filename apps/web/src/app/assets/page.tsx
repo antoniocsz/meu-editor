@@ -201,7 +201,7 @@ export default function AssetsPage() {
             <Field
               htmlFor="image-provider"
               label="Serviço de imagem"
-              hint="manual gera um SVG local; outros providers exigem configuração de chave."
+              hint="O manual gera uma arte simples no computador; os outros precisam da chave em Configurações."
             >
               <Select
                 value={provider}
@@ -226,7 +226,6 @@ export default function AssetsPage() {
             <Field
               htmlFor="gen-prompt"
               label="Prompt / conceito"
-              hint="Descreva a imagem: assunto, estilo e enquadramento."
             >
               <Textarea
                 id="gen-prompt"

@@ -131,7 +131,7 @@ function ScriptCard({
               <Textarea id={`hook-${script.id}`} name="hook" defaultValue={script.hook} rows={2} />
             </div>
             <div className="space-y-1">
-              <FieldLabel htmlFor={`body-${script.id}`} hint="Desenvolvimento do roteiro, em linguagem natural.">Corpo</FieldLabel>
+              <FieldLabel htmlFor={`body-${script.id}`}>Corpo</FieldLabel>
               <Textarea id={`body-${script.id}`} name="body" defaultValue={script.body} rows={6} />
             </div>
             <div className="space-y-1">
@@ -345,7 +345,7 @@ export default function ContentPage() {
                 <Textarea id="new-hook" name="hook" rows={2} placeholder="Primeiros segundos" />
               </div>
               <div className="space-y-1">
-                <FieldLabel htmlFor="new-body" hint="Desenvolvimento do roteiro, em linguagem natural.">Corpo</FieldLabel>
+                <FieldLabel htmlFor="new-body">Corpo</FieldLabel>
                 <Textarea id="new-body" name="body" rows={5} placeholder="Desenvolvimento" />
               </div>
               <div className="space-y-1">
@@ -396,7 +396,7 @@ export default function ContentPage() {
         <CardContent className="space-y-4">
           <form className="grid gap-3 md:grid-cols-2" onSubmit={createScene}>
             <div className="space-y-1 md:col-span-2">
-              <FieldLabel htmlFor="scene-title" hint="Resumo curto do que acontece na cena.">Título da cena</FieldLabel>
+              <FieldLabel htmlFor="scene-title">Título da cena</FieldLabel>
               <Input id="scene-title" name="title" required placeholder="Cena 1" />
             </div>
             <div className="space-y-1">
@@ -404,11 +404,11 @@ export default function ContentPage() {
               <Input id="scene-visual" name="visual" placeholder="Plano, referência" />
             </div>
             <div className="space-y-1">
-              <FieldLabel htmlFor="scene-duration" hint="Duração estimada da cena, em segundos.">Duração (s)</FieldLabel>
+              <FieldLabel htmlFor="scene-duration">Duração (s)</FieldLabel>
               <Input id="scene-duration" name="durationSeconds" type="number" min={0} defaultValue={5} />
             </div>
             <div className="space-y-1 md:col-span-2">
-              <FieldLabel htmlFor="scene-dialogue" hint="Fala, narração ou texto que aparece na tela.">Fala / texto</FieldLabel>
+              <FieldLabel htmlFor="scene-dialogue">Fala / texto</FieldLabel>
               <Textarea id="scene-dialogue" name="dialogue" rows={2} />
             </div>
             <Button className="md:col-span-2" type="submit" disabled={creatingScene}>

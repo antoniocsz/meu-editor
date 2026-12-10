@@ -108,7 +108,6 @@ export default function AgentsPage() {
             <Field
               htmlFor="agent-skill-filter"
               label="Assistente"
-              hint="Mostra apenas as execuções do assistente escolhido."
               className="w-full sm:w-56"
             >
               <Select

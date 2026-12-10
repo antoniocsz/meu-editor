@@ -103,7 +103,6 @@ export function CreateWizard({ brands, products, onChanged }: CreateWizardProps)
               <Field
                 htmlFor="wizard-brand-name"
                 label="Nome"
-                hint="Como a marca aparece nas peças. Pode ser o nome público."
               >
                 <Input id="wizard-brand-name" name="name" placeholder="Nome da marca" required />
               </Field>
@@ -155,7 +154,6 @@ export function CreateWizard({ brands, products, onChanged }: CreateWizardProps)
               <Field
                 htmlFor="wizard-product-name"
                 label="Nome"
-                hint="Nome interno do produto ou serviço."
               >
                 <Input
                   id="wizard-product-name"
@@ -215,7 +213,6 @@ export function CreateWizard({ brands, products, onChanged }: CreateWizardProps)
               <Field
                 htmlFor="wizard-campaign-name"
                 label="Nome"
-                hint="Nome curto para identificar a campanha."
               >
                 <Input
                   id="wizard-campaign-name"

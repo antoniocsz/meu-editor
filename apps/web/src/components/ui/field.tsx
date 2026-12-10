@@ -15,7 +15,7 @@ export function Field({
 }: {
   htmlFor: string
   label: ReactNode
-  hint: string
+  hint?: string
   className?: string
   children: ReactNode
 }) {
