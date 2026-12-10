@@ -2,7 +2,7 @@
 
 import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { ArrowDown, ArrowUp, Loader2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, Copy, Loader2 } from 'lucide-react'
 import type { Content, Script, ScriptStatus, Scene } from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
 import { plural } from '@/lib/format'
@@ -13,7 +13,7 @@ import { useToast } from '@/components/toast'
 import { useUndoableDelete } from '@/lib/use-undoable-delete'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -33,12 +33,14 @@ function confirmDelete(name: string, cascades: string[] = []): boolean {
 
 function ScriptCard({
   script,
-  onChanged
+  onChanged,
+  defaultEditing = false
 }: {
   script: Script
   onChanged: () => Promise<void>
+  defaultEditing?: boolean
 }) {
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(defaultEditing)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { toast } = useToast()
@@ -66,12 +68,12 @@ function ScriptCard({
 
   return (
     <Card>
-      <CardHeader className="flex-row items-center justify-between gap-2">
+      <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           Versão {script.version}
           <Badge variant="outline">{SCRIPT_LABEL[script.status]}</Badge>
         </CardTitle>
-        <div className="flex items-center gap-2">
+        <CardAction className="flex items-center gap-2">
           <Select
             value={script.status}
             onValueChange={async (value) => {
@@ -118,7 +120,7 @@ function ScriptCard({
           >
             Remover
           </Button>
-        </div>
+        </CardAction>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
         {error ? <p className="text-destructive">{error}</p> : null}
@@ -170,6 +172,8 @@ export default function ContentPage() {
   const [scenes, setScenes] = useState<Scene[]>([])
   const [error, setError] = useState<string | null>(null)
   const [creatingScript, setCreatingScript] = useState(false)
+  // Versão recém-duplicada: abre já em edição.
+  const [editingScriptId, setEditingScriptId] = useState<string | null>(null)
   const [creatingScene, setCreatingScene] = useState(false)
   const [moving, setMoving] = useState(false)
   const { toast } = useToast()
@@ -212,6 +216,31 @@ export default function ContentPage() {
       setCreatingScript(false)
     }
   }
+
+  /** "Nova versão" parte da atual: duplica hook, corpo e CTA e abre a cópia em edição. */
+  const duplicateLatest = async () => {
+    const latest = scripts[0]
+    if (!latest) return
+    setError(null)
+    setCreatingScript(true)
+    try {
+      const created = await api.post<Script>(`/api/contents/${contentId}/scripts`, {
+        hook: latest.hook,
+        body: latest.body,
+        cta: latest.cta
+      })
+      setEditingScriptId(created.id)
+      await load()
+      toast({ tone: 'success', message: `Versão ${created.version} criada a partir da ${latest.version}.` })
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setCreatingScript(false)
+    }
+  }
+
+  // A API já devolve da mais recente para a mais antiga.
+  const [latestScript, ...olderScripts] = scripts
 
   const createScene = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -286,32 +315,75 @@ export default function ContentPage() {
       <Card>
         <CardHeader>
           <CardTitle>Roteiro</CardTitle>
+          {latestScript ? (
+            <CardAction>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void duplicateLatest()}
+                disabled={creatingScript}
+                title={`Cria a versão ${latestScript.version + 1} como cópia da ${latestScript.version}`}
+              >
+                {creatingScript ? (
+                  <Loader2 className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <Copy aria-hidden="true" />
+                )}
+                {creatingScript ? 'Criando…' : 'Nova versão'}
+              </Button>
+            </CardAction>
+          ) : null}
         </CardHeader>
         <CardContent className="space-y-4">
-          <form className="space-y-3" onSubmit={createScript}>
-            <div className="space-y-1">
-              <FieldLabel htmlFor="new-hook" hint="Primeiros segundos: a frase que prende a atenção.">Hook</FieldLabel>
-              <Textarea id="new-hook" name="hook" rows={2} placeholder="Primeiros segundos" />
-            </div>
-            <div className="space-y-1">
-              <FieldLabel htmlFor="new-body" hint="Desenvolvimento do roteiro, em linguagem natural.">Corpo</FieldLabel>
-              <Textarea id="new-body" name="body" rows={5} placeholder="Desenvolvimento" />
-            </div>
-            <div className="space-y-1">
-              <FieldLabel htmlFor="new-cta" hint="Chamada para ação no final (ex.: saiba mais, compre agora).">CTA</FieldLabel>
-              <Textarea id="new-cta" name="cta" rows={2} placeholder="Chamada para ação" />
-            </div>
-            <Button type="submit" disabled={creatingScript}>
-              {creatingScript ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
-              {creatingScript ? 'Criando…' : 'Nova versão'}
-            </Button>
-          </form>
+          {latestScript ? null : (
+            <form className="space-y-3" onSubmit={createScript}>
+              <p className="text-sm text-muted-foreground">
+                Escreva a primeira versão do roteiro. Depois, “Nova versão” parte sempre da mais recente.
+              </p>
+              <div className="space-y-1">
+                <FieldLabel htmlFor="new-hook" hint="Primeiros segundos: a frase que prende a atenção.">Hook</FieldLabel>
+                <Textarea id="new-hook" name="hook" rows={2} placeholder="Primeiros segundos" />
+              </div>
+              <div className="space-y-1">
+                <FieldLabel htmlFor="new-body" hint="Desenvolvimento do roteiro, em linguagem natural.">Corpo</FieldLabel>
+                <Textarea id="new-body" name="body" rows={5} placeholder="Desenvolvimento" />
+              </div>
+              <div className="space-y-1">
+                <FieldLabel htmlFor="new-cta" hint="Chamada para ação no final (ex.: saiba mais, compre agora).">CTA</FieldLabel>
+                <Textarea id="new-cta" name="cta" rows={2} placeholder="Chamada para ação" />
+              </div>
+              <Button type="submit" disabled={creatingScript}>
+                {creatingScript ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+                {creatingScript ? 'Criando…' : 'Criar versão 1'}
+              </Button>
+            </form>
+          )}
 
-          <div className="space-y-3">
-            {scripts.map((script) => (
-              <ScriptCard key={script.id} script={script} onChanged={load} />
-            ))}
-          </div>
+          {latestScript ? (
+            <ScriptCard
+              key={latestScript.id}
+              script={latestScript}
+              onChanged={load}
+              defaultEditing={latestScript.id === editingScriptId}
+            />
+          ) : null}
+
+          {olderScripts.length > 0 ? (
+            <details className="group">
+              <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1 rounded-md text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:min-h-8 [&::-webkit-details-marker]:hidden">
+                Versões anteriores ({olderScripts.length})
+                <ChevronDown
+                  className="size-3.5 transition-transform group-open:rotate-180"
+                  aria-hidden="true"
+                />
+              </summary>
+              <div className="mt-2 space-y-3">
+                {olderScripts.map((script) => (
+                  <ScriptCard key={script.id} script={script} onChanged={load} />
+                ))}
+              </div>
+            </details>
+          ) : null}
         </CardContent>
       </Card>
 

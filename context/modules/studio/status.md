@@ -59,7 +59,10 @@
   Painel do Roteiro mostra só as 3 últimas execuções com "Ver todas".
 - Decisão: a API devolve o id do assistente também como nome; os nomes em português ficam no
   front (`SKILL_LABEL`). Assistente novo sem rótulo aparece pelo id.
-- Pendências: achados 6 (resto), 10, 13 e 15 de `context/features/app-desktop/ux-review.md`. No celular o inspetor
+- Feito: Roteiro com versão recente primeiro (task 61) — "Nova versão" no cabeçalho duplica a
+  mais recente e abre a cópia em edição; formulário vazio só sem versão ("Criar versão 1");
+  versões anteriores recolhidas em "Versões anteriores (N)".
+- Pendências: achados 10, 13 e 15 de `context/features/app-desktop/ux-review.md`. No celular o inspetor
   fica acima da linha do tempo (selecionar um bloco não rola até ele).
 - Decisões:
   - `runMigrations` desliga `PRAGMA foreign_keys` antes do `BEGIN` e restaura ao final de cada

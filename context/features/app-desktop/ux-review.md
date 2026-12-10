@@ -51,8 +51,9 @@ do código de `apps/web/src`. Severidade na escala de Nielsen: **4** catastrófi
   leves; carregamento e confirmação nas ações do Roteiro.
 - **Feito (task 60, 2026-12-09):** achados 8, 9, 14 e 16 — motivos nos botões desabilitados,
   linguagem sem jargão, erros com orientação, `plural()` único; parte do 6 (3 últimas execuções).
-- **Próximo:** Roteiro com versão recente primeiro e "Nova versão" duplicando a atual (6), atalhos
-  Ctrl+N/Ctrl+K e busca na Biblioteca (13), menos ícones (i) (15).
+- **Feito (task 61, 2026-12-09):** achado 6 completo — "Nova versão" duplica a atual e abre em
+  edição; versões anteriores recolhidas.
+- **Próximo:** atalhos Ctrl+N/Ctrl+K e busca na Biblioteca (13), menos ícones (i) (15).
 
 ## Ordem sugerida
 
