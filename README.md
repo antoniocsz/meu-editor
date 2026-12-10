@@ -1,50 +1,88 @@
-# meu-editor
+# Meu Editor
 
-Projeto inicializado com o AlterAI - Agentic OS.
+Estúdio local para produzir conteúdo de vídeo e imagem para redes sociais: roteiro e cenas,
+thumbnail com IA e edição de vídeo curto com legendas e render em MP4. Single-user e
+local-first — roda no seu computador, como app desktop (Electron) ou no navegador.
+
+## O que dá para fazer
+
+- **Edições** — cada peça (vídeo, thumbnail, imagem, carrossel, post) é uma edição com status;
+  a tela inicial tem busca, filtro por status e cartões.
+- **Roteiro e cenas** — versões de roteiro (hook, corpo, CTA), storyboard ordenável e
+  assistentes de IA (Roteirista, Revisor de roteiro, Estrategista de redes, Storyboard).
+- **Thumbnail** — canvas 1280×720 com tipografia (amostras de fonte, peso, alinhamento,
+  contorno, sombra), fundo por imagem ou arte gerada por IA (Diretor de arte + serviço de
+  imagem, com imagem de referência), variações salvas e exportação em PNG.
+- **Vídeo** — linha do tempo com faixas (vídeo, legendas, destaques, áudio), inspetor do item
+  selecionado, player com atalhos (Espaço, J/K/L) e render em 9:16, 16:9 ou 1:1 com FFmpeg.
+- **Biblioteca** — imagens, vídeos, áudios e documentos locais usados nas edições.
+- **Segurança do trabalho** — aviso de alterações não salvas, `Ctrl+S` para salvar e
+  "Desfazer" ao remover cenas, variações e arquivos.
 
 ## Stack
 
-- **Monorepo:** Turborepo + pnpm workspaces
-- **Backend:** Fastify + Prisma + PostgreSQL + Redis (`apps/api`)
-- **Frontend:** Next.js + TanStack Query (`apps/web`)
-- **Compartilhado:** `packages/contracts` (tipos/eventos) e `packages/api-client` (http client)
+- **Monorepo:** pnpm workspaces + Turborepo, TypeScript, Node.js 22
+- **Web:** Next.js 16 (App Router), Tailwind CSS v4 e componentes shadcn/Base UI (`apps/web`)
+- **API:** Fastify + SQLite local (`node:sqlite`), arquivos no disco, FFmpeg para render (`apps/api`)
+- **Desktop:** Electron (`apps/desktop`) — sobe a API e a web como processos filhos
+- **Compartilhado:** `packages/contracts` (tipos e schemas) e `packages/api-client` (cliente HTTP)
+- **IA:** assistentes via OpenCode (`glm-5.3-flash` e `mimo-v2.6-flash`); imagem via OpenAI,
+  OpenRouter ou o gerador manual local
 - **Testes:** Vitest (`pnpm test`)
-- **Banco de tasks:** `.harness/harness.db` (SQLite, gitignored)
 
 ## Rodar
 
 ```bash
 pnpm install
-docker compose up -d        # se criado com --prisma
-pnpm db:deploy              # aplica migrations
-pnpm dev
+pnpm dev            # API em :3000 e web em http://localhost:3001
 ```
 
-App desktop (Electron, abre a mesma interface numa janela própria):
+App desktop (a mesma interface numa janela própria, sem terminal à vista):
 
 ```bash
-pnpm desktop        # Next em modo dev — primeira abertura compila a interface
+pnpm desktop        # Next em modo dev — a primeira abertura compila a interface
 pnpm desktop:prod   # faz o build da web e abre em modo produção
 ```
 
-Testes: `pnpm test` · Typecheck: `pnpm typecheck` · Lint + formatação: `pnpm lint`
+Testes: `pnpm test` · Typecheck: `pnpm typecheck` · Lint + formatação: `pnpm lint` ·
+Fluxo ponta a ponta: `pnpm test:e2e`
+
+## Chaves de API
+
+A geração de imagem real precisa de uma chave da OpenAI ou do OpenRouter (o gerador manual
+funciona sem chave).
+
+- **No app desktop:** Configurações › Chaves de API. A chave fica cifrada pelo sistema
+  (`safeStorage`) em `%APPDATA%/@saas/app-desktop/secrets.json` e a API reinicia sozinha.
+- **No navegador (`pnpm dev`):** crie um `.env` na raiz a partir de `.env.example`
+  (`OPENAI_API_KEY`, `OPENROUTER_API_KEY`, …) e reinicie a API.
+
+Uma chave salva no app desktop vale no lugar da do `.env`.
+
+## Dados e logs
+
+- Banco e arquivos: `apps/api/data` (ou `DATA_DIR`) — menu Arquivo › Abrir pasta de dados.
+- Logs do app desktop: `%APPDATA%/@saas/app-desktop/logs/{api,web}.log` — menu Arquivo › Abrir
+  pasta de logs.
 
 ## AlterAI - Agentic OS
 
+O projeto é desenvolvido por tasks com gates (escopo, segredos, lint, typecheck, testes):
+
 ```bash
-pnpm harness task "<descrição>" --module <nome> --scope "p1,p2"   # planejar task
-pnpm harness start <task>                                          # iniciar (valida escopo)
-pnpm harness finish <task>                                         # finalizar (valida git diff)
-pnpm harness check                                                 # validar estado
-pnpm harness kanban --serve                                        # painel visual
-pnpm harness module <nome>                                         # criar módulo
+pnpm harness task "<descrição>"      # planejar task (tasks/queue)
+pnpm harness start <task>            # iniciar (valida escopo e conflitos)
+pnpm harness finish <task>           # finalizar (roda os gates e move para tasks/done)
+pnpm harness check                   # validar estado
+pnpm harness kanban --serve          # painel visual
 ```
 
 ## Contexto
 
 - `context/project/overview.md` + `context/project/stack.md` — visão e stack
-- `context/features/<slug>/spec.md` — spec da feature
+- `context/project/adr/` — decisões arquiteturais (ex.: ADR-006, app desktop em Electron)
+- `context/project/runbook.md` — como rodar, portas, logs
+- `context/features/app-desktop/ux-review.md` — revisão de UX (heurísticas de Nielsen) e andamento
 - `context/modules/<módulo>/` — contexto e status de cada módulo
 - `tasks/queue|active|done/` — pipeline de tasks
-- `context/project/adr/` — decisões arquiteturais
 - `harness.json` — perfil, gates e WIP
