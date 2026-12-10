@@ -1,9 +1,11 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import type { AgentModel, AgentRun, AgentSkill } from '@saas/contracts'
 import { FieldLabel } from '@/components/field-hint'
 import { api, errorMessage } from '@/lib/api'
+import { firstLine, modelLabel, skillLabel } from '@/lib/labels'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -12,6 +14,9 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 const MODELS: AgentModel[] = ['glm-5.3-flash', 'mimo-v2.6-flash']
+
+/** Execuções listadas no Roteiro; o resto fica em /agentes. */
+const RECENT_RUNS = 3
 
 export function AgentPanel({ contentId }: { contentId: string }) {
   const [skills, setSkills] = useState<AgentSkill[]>([])
@@ -74,11 +79,11 @@ export function AgentPanel({ contentId }: { contentId: string }) {
       <CardContent className="space-y-4">
         <div className="grid gap-3 md:grid-cols-2">
           <div className="space-y-1">
-            <FieldLabel htmlFor="agent-skill" hint="Define o tipo de conteúdo que o agente gera (roteiro, conceito, prompt).">Skill</FieldLabel>
+            <FieldLabel htmlFor="agent-skill" hint="Cada assistente é especializado num tipo de conteúdo (roteiro, conceito, prompt de imagem).">Assistente</FieldLabel>
             <Select
               value={skill}
               onValueChange={(value) => value && setSkill(value)}
-              items={skills.map((item) => ({ value: item.id, label: item.name }))}
+              items={skills.map((item) => ({ value: item.id, label: skillLabel(item.id) }))}
             >
               <SelectTrigger id="agent-skill">
                 <SelectValue />
@@ -86,18 +91,18 @@ export function AgentPanel({ contentId }: { contentId: string }) {
               <SelectContent>
                 {skills.map((item) => (
                   <SelectItem key={item.id} value={item.id}>
-                    {item.name}
+                    {skillLabel(item.id)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-1">
-            <FieldLabel htmlFor="agent-model" hint="Modelo usado na geração; afeta custo, velocidade e qualidade.">Modelo</FieldLabel>
+            <FieldLabel htmlFor="agent-model" hint="O rápido serve para texto; o multimodal também entende imagens.">Modelo</FieldLabel>
             <Select
               value={model}
               onValueChange={(value) => value && setModel(value as AgentModel)}
-              items={MODELS.map((item) => ({ value: item, label: item }))}
+              items={MODELS.map((item) => ({ value: item, label: modelLabel(item) }))}
             >
               <SelectTrigger id="agent-model">
                 <SelectValue />
@@ -105,7 +110,7 @@ export function AgentPanel({ contentId }: { contentId: string }) {
               <SelectContent>
                 {MODELS.map((item) => (
                   <SelectItem key={item} value={item}>
-                    {item}
+                    {modelLabel(item)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -114,7 +119,7 @@ export function AgentPanel({ contentId }: { contentId: string }) {
         </div>
 
         <div className="space-y-1">
-          <FieldLabel htmlFor="agent-prompt" hint="Descreva o que você quer; o agente responde em texto, sem executar ferramentas.">Pedido</FieldLabel>
+          <FieldLabel htmlFor="agent-prompt" hint="Descreva o que você quer; o assistente responde em texto.">Pedido</FieldLabel>
           <Textarea
             id="agent-prompt"
             rows={3}
@@ -125,9 +130,14 @@ export function AgentPanel({ contentId }: { contentId: string }) {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button onClick={run} disabled={running || !prompt}>
-            {running ? 'executando…' : 'Executar'}
+          <Button onClick={run} disabled={running || !prompt.trim()}>
+            {running ? 'Executando…' : 'Executar'}
           </Button>
+          {!prompt.trim() && !running ? (
+            <span className="self-center text-xs text-muted-foreground">
+              Escreva um pedido para executar.
+            </span>
+          ) : null}
           {output ? (
             <Button variant="outline" onClick={saveAsVersion}>
               Salvar como versão de roteiro
@@ -147,16 +157,32 @@ export function AgentPanel({ contentId }: { contentId: string }) {
         ) : null}
 
         <div className="space-y-2">
-          <Label>Execuções recentes</Label>
-          {runs.length === 0 ? <p className="text-sm text-muted-foreground">nenhuma</p> : null}
-          {runs.map((item) => (
+          <div className="flex items-center justify-between gap-2">
+            <Label>Execuções recentes</Label>
+            {runs.length > RECENT_RUNS ? (
+              <Link href="/agentes" className="text-xs font-medium text-primary underline-offset-4 hover:underline">
+                Ver todas ({runs.length})
+              </Link>
+            ) : null}
+          </div>
+          {runs.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhuma execução nesta edição ainda.</p>
+          ) : null}
+          {/* Só as últimas: o histórico completo fica em Assistentes e não empurra o Storyboard. */}
+          {runs.slice(0, RECENT_RUNS).map((item) => (
             <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-xs">
-              <span>
-                <Badge variant="outline">{item.skill}</Badge> {item.model}{' '}
-                <span className="text-muted-foreground">{new Date(item.createdAt).toLocaleString('pt-BR')}</span>
+              <span className="flex min-w-0 flex-wrap items-center gap-2">
+                <Badge variant="outline">{skillLabel(item.skill)}</Badge>
+                <span className="text-muted-foreground">{modelLabel(item.model)}</span>
+                <span className="text-subtle-foreground">{new Date(item.createdAt).toLocaleString('pt-BR')}</span>
+                {item.status !== 'done' ? (
+                  <span className="max-w-xs truncate text-destructive" title={item.error ?? ''}>
+                    Falhou: {firstLine(item.error) || 'sem detalhe'}
+                  </span>
+                ) : null}
               </span>
-              <Button variant="ghost" size="sm" onClick={() => setOutput(item.output)}>
-                ver saída
+              <Button variant="ghost" size="sm" onClick={() => setOutput(item.error ?? item.output)}>
+                Ver saída
               </Button>
             </div>
           ))}

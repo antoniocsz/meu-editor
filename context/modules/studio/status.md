@@ -52,7 +52,14 @@
   `lib/use-undoable-delete.ts` (some na hora, "Desfazer" por 6 s, DELETE adiado com keepalive e
   enviado ao sair da página). Desfazer em cena, variação e item da Biblioteca; confirm só para
   edição e versão de roteiro (cascata). Roteiro com carregamento e aviso nas ações.
-- Pendências: achados 6, 8–10, 13–16 de `context/features/app-desktop/ux-review.md`. No celular o inspetor
+- Feito: linguagem e motivos (task 60) — `lib/format.ts` (`plural`, tipo de arquivo legível),
+  `lib/labels.ts` (nomes de modelos e assistentes, 1ª linha do erro), `errorMessage()` traduz
+  sem conexão/tempo esgotado/chave recusada/limite/404/erro interno em orientação. Botões
+  desabilitados dizem o motivo; "Provider/skill/agente/ok/erro/MIME/Overlay" saíram da interface.
+  Painel do Roteiro mostra só as 3 últimas execuções com "Ver todas".
+- Decisão: a API devolve o id do assistente também como nome; os nomes em português ficam no
+  front (`SKILL_LABEL`). Assistente novo sem rótulo aparece pelo id.
+- Pendências: achados 6 (resto), 10, 13 e 15 de `context/features/app-desktop/ux-review.md`. No celular o inspetor
   fica acima da linha do tempo (selecionar um bloco não rola até ele).
 - Decisões:
   - `runMigrations` desliga `PRAGMA foreign_keys` antes do `BEGIN` e restaura ao final de cada

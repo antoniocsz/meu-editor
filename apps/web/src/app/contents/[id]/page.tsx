@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ArrowDown, ArrowUp, Loader2 } from 'lucide-react'
 import type { Content, Script, ScriptStatus, Scene } from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
+import { plural } from '@/lib/format'
 import { AgentPanel } from './agent-panel'
 import { EDITION_PAGE_CLASS, EditionHeader } from '@/components/edition-header'
 import { FieldLabel } from '@/components/field-hint'
@@ -18,9 +19,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 const SCRIPT_STATUS: ScriptStatus[] = ['draft', 'review', 'approved']
-function plural(count: number, one: string, many: string) {
-  return `${count} ${count === 1 ? one : many}`
-}
 
 const SCRIPT_LABEL: Record<ScriptStatus, string> = {
   draft: 'rascunho',

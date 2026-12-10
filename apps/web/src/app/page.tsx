@@ -34,6 +34,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import { plural } from '@/lib/format'
 
 const FORMATS: { value: ContentFormat; label: string; ratio: string }[] = [
   { value: 'video', label: 'Vídeo', ratio: '9:16' },
@@ -410,8 +411,9 @@ export default function StudioPage() {
             <Tags className="size-4 text-muted-foreground" aria-hidden="true" />
             Contexto de marketing
             <span className="text-xs font-normal text-muted-foreground">
-              opcional — {brands.length} marcas · {products.length} produtos · {campaigns.length}{' '}
-              campanhas
+              opcional — {plural(brands.length, 'marca', 'marcas')} ·{' '}
+              {plural(products.length, 'produto', 'produtos')} ·{' '}
+              {plural(campaigns.length, 'campanha', 'campanhas')}
             </span>
           </span>
           <ChevronDown

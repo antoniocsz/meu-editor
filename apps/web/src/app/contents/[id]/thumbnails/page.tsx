@@ -59,6 +59,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Segmented, type SegmentedOption } from '@/components/segmented'
 import { cn } from '@/lib/utils'
+import { plural } from '@/lib/format'
+import { modelLabel } from '@/lib/labels'
 import { useSaveShortcut, useUnsavedChangesGuard } from '@/lib/use-unsaved-changes'
 import { useUndoableDelete } from '@/lib/use-undoable-delete'
 
@@ -216,9 +218,6 @@ function VariationTile({
 }
 
 /** Trecho ` (US$ 0,013)` da mensagem de sucesso; vazio quando o provider não informa custo. */
-function plural(count: number, one: string, many: string) {
-  return `${count} ${count === 1 ? one : many}`
-}
 
 function costNote(costUsd: number | undefined) {
   if (costUsd === undefined || !Number.isFinite(costUsd)) return ''
@@ -747,7 +746,7 @@ export default function ThumbnailsPage() {
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <FieldLabel htmlFor="thumb-line-height" hint="Multiplicador da altura da linha: 1.05 é o padrão; abaixo disso as linhas se aproximam.">Entrelinha</FieldLabel>
+                      <FieldLabel htmlFor="thumb-line-height" hint="Multiplicador da altura da linha: 1.05 é o padrão; abaixo disso as linhas se aproximam.">Espaçamento entre linhas</FieldLabel>
                       <Input
                         id="thumb-line-height"
                         type="number"
@@ -877,7 +876,7 @@ export default function ThumbnailsPage() {
                   />
                 </div>
                 <div className="space-y-1">
-                  <FieldLabel htmlFor="thumb-overlay" hint="Escurece a imagem para o texto ficar legível. 0 = sem escurecer.">Overlay (0–0.9)</FieldLabel>
+                  <FieldLabel htmlFor="thumb-overlay" hint="Escurece a imagem para o texto ficar legível. 0 = sem escurecer.">Escurecer fundo (0–0,9)</FieldLabel>
                   <Input
                     id="thumb-overlay"
                     type="number"
@@ -894,11 +893,11 @@ export default function ThumbnailsPage() {
                 <section aria-labelledby="ia-arte" className="space-y-3">
                   <h2 id="ia-arte" className="flex items-center gap-1.5 text-sm font-medium">
                     <Sparkles className="size-4 text-primary" aria-hidden="true" />
-                    Gerar arte com agente
+                    Gerar arte com assistente
                   </h2>
                   <p className="text-xs text-muted-foreground">
-                    O agente <code>art-director</code> escreve o prompt visual e o provider gera a imagem de
-                    fundo. Depois ajuste título/subtítulo e salve a variação.
+                    O Diretor de arte escreve a descrição da imagem (prompt) e o serviço de imagem desenha
+                    o fundo. Depois ajuste título e subtítulo e salve a variação.
                   </p>
                   <form
                     className="grid gap-3 @3xl:grid-cols-[minmax(0,1fr)_13rem_9.5rem_auto]"
@@ -907,7 +906,7 @@ export default function ThumbnailsPage() {
                     <Field
                       htmlFor="art-idea"
                       label="Ideia / briefing"
-                      hint="Briefing opcional: clima, cores, elemento principal. Sem ele, o agente usa o título do conteúdo."
+                      hint="Briefing opcional: clima, cores, elemento principal. Sem ele, o assistente usa o título da edição."
                     >
                       <Input
                         id="art-idea"
@@ -918,8 +917,8 @@ export default function ThumbnailsPage() {
                     </Field>
                     <Field
                       htmlFor="art-provider"
-                      label="Provider"
-                      hint="manual gera SVG local; OpenAI exige OPENAI_API_KEY configurada."
+                      label="Serviço de imagem"
+                      hint="Quem desenha a arte. O manual gera uma arte simples no computador; os outros precisam da chave em Configurações."
                     >
                       <Select
                         value={provider}
@@ -935,7 +934,7 @@ export default function ThumbnailsPage() {
                           {providers.map((item) => (
                             <SelectItem key={item.id} value={item.id} disabled={!item.available}>
                               {item.name}
-                              {item.available ? '' : ' (não configurado)'}
+                              {item.available ? '' : ' (sem chave)'}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -943,13 +942,13 @@ export default function ThumbnailsPage() {
                     </Field>
                     <Field
                       htmlFor="art-model"
-                      label="Modelo"
-                      hint="Modelo do agente que escreve o prompt visual."
+                      label="Modelo do assistente"
+                      hint="Quem escreve a descrição da imagem (prompt) antes de gerar."
                     >
                       <Select
                         value={model}
                         onValueChange={(value) => value && setModel(value as AgentModel)}
-                        items={Object.keys(AGENT_MODELS).map((item) => ({ value: item, label: item }))}
+                        items={Object.keys(AGENT_MODELS).map((item) => ({ value: item, label: modelLabel(item) }))}
                       >
                         <SelectTrigger id="art-model" className="w-full min-w-0">
                           <SelectValue className="block! min-w-0 truncate" />
@@ -1063,9 +1062,9 @@ export default function ThumbnailsPage() {
                       </div>
                     ) : null}
                     <p className="text-xs text-muted-foreground">
-                      Para o agente <strong className="font-medium">analisar</strong> a imagem, escolha um
-                      modelo multimodal (<code>mimo-v2.6-flash</code>). A geração apenas tenta preservar a
-                      referência — o provider <code>manual</code> desenha um SVG local e ignora a imagem.
+                      Para o assistente <strong className="font-medium">analisar</strong> a imagem, escolha o
+                      modelo Multimodal. A geração só tenta preservar a referência — o serviço Manual desenha
+                      uma arte simples no computador e ignora a imagem.
                     </p>
                   </div>
                 </section>
@@ -1076,12 +1075,12 @@ export default function ThumbnailsPage() {
                     Prompt visual
                   </h2>
                   <p className="text-xs text-muted-foreground">
-                    Este é o texto enviado ao provider de imagem. Edite livremente: “Gerar imagem com este
-                    prompt” usa exatamente o que está abaixo, sem passar pelo agente.
+                    Este é o texto enviado ao serviço de imagem. Edite livremente: “Gerar imagem com este
+                    prompt” usa exatamente o que está abaixo, sem passar pelo assistente.
                   </p>
                   <Field
                     htmlFor="art-prompt"
-                    label="Prompt enviado ao provider"
+                    label="Prompt enviado ao serviço de imagem"
                     hint="Descreva a cena em inglês, sem texto na imagem: título e subtítulo são desenhados depois no canvas."
                   >
                     <Textarea
@@ -1121,7 +1120,9 @@ export default function ThumbnailsPage() {
                       {generatingFromPrompt ? 'Gerando imagem…' : 'Gerar imagem com este prompt'}
                     </Button>
                     <span className="text-xs text-muted-foreground">
-                      Pula o agente e aplica a imagem como fundo.
+                      {!prompt.trim()
+                        ? 'Escreva ou gere um prompt acima para liberar.'
+                        : 'Pula o assistente e aplica a imagem como fundo.'}
                     </span>
                   </div>
 
@@ -1129,7 +1130,7 @@ export default function ThumbnailsPage() {
                     <Field
                       htmlFor="art-feedback"
                       label="Feedback para refinar"
-                      hint="Curto e direto: “mais escuro”, “personagem à direita”, “menos névoa”. O agente reescreve o prompt preservando o resto."
+                      hint="Curto e direto: “mais escuro”, “personagem à direita”, “menos névoa”. O assistente reescreve o prompt preservando o resto."
                     >
                       <div className="flex flex-col gap-2 @md:flex-row">
                         <Input
@@ -1168,8 +1169,11 @@ export default function ThumbnailsPage() {
                       </div>
                     </Field>
                     <p className="text-xs text-muted-foreground">
-                      Refinar não gera imagem: o agente só revisa o texto acima. O provider é cobrado apenas
-                      ao gerar a imagem.
+                      {!prompt.trim()
+                        ? 'Para refinar, primeiro escreva ou gere um prompt acima.'
+                        : !feedback.trim()
+                          ? 'Escreva o que mudar para liberar “Refinar prompt”.'
+                          : 'Refinar não gera imagem: o assistente só revisa o texto acima. O serviço de imagem só cobra ao gerar.'}
                     </p>
                   </div>
                 </section>

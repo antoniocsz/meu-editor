@@ -37,6 +37,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { useSaveShortcut, useUnsavedChangesGuard } from '@/lib/use-unsaved-changes'
 import { cn } from '@/lib/utils'
+import { plural } from '@/lib/format'
 
 const EMPTY: VideoProject = {
   contentId: '',
@@ -89,9 +90,6 @@ const POSITION_OPTIONS: { value: VideoOverlay['position']; label: string }[] = [
   { value: 'bottom', label: 'Base' }
 ]
 
-function plural(count: number, one: string, many: string) {
-  return `${count} ${count === 1 ? one : many}`
-}
 
 const round1 = (value: number) => Math.round(value * 10) / 10
 

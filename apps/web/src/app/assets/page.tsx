@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import type { Asset, ImageGenerateResult, ImageProviderInfo } from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
+import { fileTypeLabel } from '@/lib/format'
 import { useUndoableDelete } from '@/lib/use-undoable-delete'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -85,7 +86,7 @@ export default function AssetsPage() {
         setPrompt('')
         await load()
       } else {
-        setError(result.message ?? 'provider indisponível')
+        setError(result.message ?? 'Serviço de imagem indisponível. Confira a chave em Configurações.')
       }
     } catch (err) {
       setError(errorMessage(err))
@@ -164,7 +165,7 @@ export default function AssetsPage() {
           >
             <Field
               htmlFor="image-provider"
-              label="Provider"
+              label="Serviço de imagem"
               hint="manual gera um SVG local; outros providers exigem configuração de chave."
             >
               <Select
@@ -203,6 +204,9 @@ export default function AssetsPage() {
               <Button type="submit" disabled={generating || !prompt}>
                 {generating ? 'Gerando…' : 'Gerar imagem'}
               </Button>
+              {!prompt && !generating ? (
+                <span className="text-xs text-muted-foreground">Descreva a imagem para gerar.</span>
+              ) : null}
             </FieldAction>
           </form>
         </CardContent>
@@ -276,13 +280,13 @@ export default function AssetsPage() {
                 />
               ) : (
                 <div className="flex h-40 items-center justify-center rounded-md border text-sm text-muted-foreground">
-                  sem preview
+                  Sem prévia
                 </div>
               )}
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <span>{humanSize(asset.size)}</span>
                 <span>·</span>
-                <span>{asset.mime}</span>
+                <span title={asset.mime}>{fileTypeLabel(asset.mime)}</span>
                 {humanCost(asset.costUsd) ? (
                   <>
                     <span>·</span>

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ArrowRight, ChevronDown } from 'lucide-react'
 import type { AgentRun } from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
+import { firstLine, modelLabel, skillLabel as skillName } from '@/lib/labels'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -58,8 +59,8 @@ export default function AgentsPage() {
   )
   const visible = skill === ALL_SKILLS ? runs : runs.filter((run) => run.skill === skill)
   const skillItems = [
-    { value: ALL_SKILLS, label: 'todas as skills' },
-    ...skills.map((item) => ({ value: item, label: item }))
+    { value: ALL_SKILLS, label: 'Todos os assistentes' },
+    ...skills.map((item) => ({ value: item, label: skillName(item) }))
   ]
 
   return (
@@ -68,7 +69,7 @@ export default function AgentsPage() {
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Assistentes</h1>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Histórico global das execuções: skill, modelo, status e saída. As mais recentes
+            Histórico das execuções dos assistentes em todas as edições. As mais recentes
             aparecem primeiro.
           </p>
         </div>
@@ -82,7 +83,7 @@ export default function AgentsPage() {
       {error ? (
         <div
           role="alert"
-          className="flex flex-wrap items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm"
+          className="flex flex-wrap items-start gap-3 rounded-lg border border-destructive/40 bg-destructive-soft p-3 text-sm"
         >
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
           <div className="min-w-0 flex-1 space-y-1">
@@ -106,8 +107,8 @@ export default function AgentsPage() {
           {runs.length > 0 ? (
             <Field
               htmlFor="agent-skill-filter"
-              label="Filtrar por skill"
-              hint="Mostra apenas as execuções da skill escolhida."
+              label="Assistente"
+              hint="Mostra apenas as execuções do assistente escolhido."
               className="w-full sm:w-56"
             >
               <Select
@@ -141,7 +142,7 @@ export default function AgentsPage() {
             <div className="rounded-lg border border-dashed px-4 py-8 text-center">
               <p className="text-sm font-medium">Nenhuma execução registrada ainda.</p>
               <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
-                Abra uma edição, entre em “Roteiro e cenas” e execute um agente no card Agentes.
+                Abra uma edição, entre em “Roteiro e cenas” e execute um assistente no cartão Assistentes.
                 O histórico aparece aqui.
               </p>
               <Link
@@ -154,7 +155,7 @@ export default function AgentsPage() {
             </div>
           ) : visible.length === 0 ? (
             <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-              Nenhuma execução da skill “{skill}”.{' '}
+              Nenhuma execução de “{skillName(skill)}”.{' '}
               <button
                 type="button"
                 className="font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -168,13 +169,19 @@ export default function AgentsPage() {
               {visible.map((run) => (
                 <li key={run.id} className="py-3 first:pt-0 last:pb-0">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                    <Badge variant="outline" className="font-mono">
-                      {run.skill}
-                    </Badge>
-                    <span className="font-mono text-xs text-muted-foreground">{run.model}</span>
-                    <Badge variant={run.status === 'done' ? 'secondary' : 'destructive'}>
-                      {run.status === 'done' ? 'ok' : 'erro'}
-                    </Badge>
+                    <span className="text-sm font-medium">{skillName(run.skill)}</span>
+                    <span className="text-xs text-muted-foreground" title={run.model}>
+                      {modelLabel(run.model)}
+                    </span>
+                    <span
+                      className={
+                        run.status === 'done'
+                          ? 'inline-flex h-6 items-center rounded-full bg-success-soft px-2.5 text-xs font-medium text-success-foreground'
+                          : 'inline-flex h-6 items-center rounded-full bg-destructive-soft px-2.5 text-xs font-medium text-destructive'
+                      }
+                    >
+                      {run.status === 'done' ? 'Concluída' : 'Falhou'}
+                    </span>
                     <time dateTime={run.createdAt} className="text-xs text-muted-foreground">
                       {new Date(run.createdAt).toLocaleString('pt-BR')}
                     </time>
@@ -186,9 +193,14 @@ export default function AgentsPage() {
                         Abrir edição
                       </Link>
                     ) : (
-                      <span className="text-xs text-muted-foreground">sem edição</span>
+                      <span className="text-xs text-muted-foreground">Sem edição</span>
                     )}
                   </div>
+                  {run.status !== 'done' && firstLine(run.error) ? (
+                    <p className="mt-1 truncate text-xs text-destructive" title={run.error ?? ''}>
+                      {firstLine(run.error)}
+                    </p>
+                  ) : null}
 
                   <details className="group mt-2">
                     <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1 rounded-md text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:min-h-8 [&::-webkit-details-marker]:hidden">
@@ -205,7 +217,7 @@ export default function AgentsPage() {
                         </p>
                       ) : null}
                       <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-3 text-xs">
-                        {run.output || 'sem saída registrada'}
+                        {run.output || 'Sem saída registrada.'}
                       </pre>
                     </div>
                   </details>

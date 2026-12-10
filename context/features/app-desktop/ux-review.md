@@ -49,7 +49,10 @@ do código de `apps/web/src`. Severidade na escala de Nielsen: **4** catastrófi
   (cifradas com `safeStorage`, API reinicia sozinha); linguagem da tela sem jargão.
 - **Feito (task 59, 2026-12-09):** achados 7 e 12 — avisos globais com "Desfazer" em remoções
   leves; carregamento e confirmação nas ações do Roteiro.
-- **Próximo:** linguagem e motivos (achados 8, 9, 10, 14, 16) e Roteiro com versão recente primeiro (6).
+- **Feito (task 60, 2026-12-09):** achados 8, 9, 14 e 16 — motivos nos botões desabilitados,
+  linguagem sem jargão, erros com orientação, `plural()` único; parte do 6 (3 últimas execuções).
+- **Próximo:** Roteiro com versão recente primeiro e "Nova versão" duplicando a atual (6), atalhos
+  Ctrl+N/Ctrl+K e busca na Biblioteca (13), menos ícones (i) (15).
 
 ## Ordem sugerida
 
