@@ -47,7 +47,9 @@ do código de `apps/web/src`. Severidade na escala de Nielsen: **4** catastrófi
   Ctrl+S e aviso ao sair também no vídeo.
 - **Feito (task 58, 2026-12-09):** achado 5 — chaves de API na tela de Configurações do desktop
   (cifradas com `safeStorage`, API reinicia sozinha); linguagem da tela sem jargão.
-- **Próximo:** feedback e linguagem (achados 7, 8, 9, 10, 14, 16) e desfazer em remoções (12).
+- **Feito (task 59, 2026-12-09):** achados 7 e 12 — avisos globais com "Desfazer" em remoções
+  leves; carregamento e confirmação nas ações do Roteiro.
+- **Próximo:** linguagem e motivos (achados 8, 9, 10, 14, 16) e Roteiro com versão recente primeiro (6).
 
 ## Ordem sugerida
 

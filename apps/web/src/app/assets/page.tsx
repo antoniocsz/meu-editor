@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import type { Asset, ImageGenerateResult, ImageProviderInfo } from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
+import { useUndoableDelete } from '@/lib/use-undoable-delete'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -50,6 +51,8 @@ export default function AssetsPage() {
   const [prompt, setPrompt] = useState('')
   const [generating, setGenerating] = useState(false)
   const [loading, setLoading] = useState(true)
+  const { remove: removeLater, isPending } = useUndoableDelete()
+  const visible = assets.filter((asset) => !isPending(asset.id))
 
   const load = useCallback(async () => {
     setAssets(await api.get<Asset[]>('/api/assets'))
@@ -113,17 +116,15 @@ export default function AssetsPage() {
     }
   }
 
-  const remove = async (asset: Asset) => {
-    if (!window.confirm(`Remover "${asset.name}" da biblioteca? Essa ação não pode ser desfeita.`)) {
-      return
-    }
+  // Sem confirmação: some na hora e o aviso oferece "Desfazer" por alguns segundos.
+  const remove = (asset: Asset) => {
     setError(null)
-    try {
-      await api.delete(`/api/assets/${asset.id}`)
-      await load()
-    } catch (err) {
-      setError(errorMessage(err))
-    }
+    removeLater({
+      id: asset.id,
+      url: `/api/assets/${asset.id}`,
+      message: `"${asset.name}" removido da Biblioteca.`,
+      onCommitted: load
+    })
   }
 
   return (
@@ -135,7 +136,9 @@ export default function AssetsPage() {
             Imagens, vídeos, áudios e documentos locais usados nos conteúdos.
           </p>
         </div>
-        <Badge variant="secondary">{assets.length} assets</Badge>
+        <Badge variant="secondary">
+          {visible.length} {visible.length === 1 ? 'arquivo' : 'arquivos'}
+        </Badge>
       </header>
 
       {error ? (
@@ -249,14 +252,14 @@ export default function AssetsPage() {
         </div>
       ) : null}
 
-      {!loading && assets.length === 0 ? (
+      {!loading && visible.length === 0 ? (
         <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-          Nenhum asset ainda. Envie um arquivo ou gere uma imagem acima para começar.
+          Nenhum arquivo ainda. Envie um arquivo ou gere uma imagem acima para começar.
         </p>
       ) : null}
 
       <section className={loading ? 'hidden' : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'}>
-        {assets.map((asset) => (
+        {visible.map((asset) => (
           <Card key={asset.id}>
             <CardHeader className="flex-row items-center justify-between gap-2">
               <CardTitle className="truncate text-base">{asset.name}</CardTitle>
@@ -309,7 +312,7 @@ export default function AssetsPage() {
                 size="sm"
                 aria-label={`Remover ${asset.name}`}
                 className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                onClick={() => void remove(asset)}
+                onClick={() => remove(asset)}
               >
                 Remover
               </Button>

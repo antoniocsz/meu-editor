@@ -60,6 +60,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Segmented, type SegmentedOption } from '@/components/segmented'
 import { cn } from '@/lib/utils'
 import { useSaveShortcut, useUnsavedChangesGuard } from '@/lib/use-unsaved-changes'
+import { useUndoableDelete } from '@/lib/use-undoable-delete'
 
 const DEFAULT_CONFIG: ThumbnailConfig = {
   backgroundColor: '#111827',
@@ -531,19 +532,22 @@ export default function ThumbnailsPage() {
     setMessage(null)
   }
 
-  const removeThumbnail = async (thumbnail: Thumbnail) => {
-    if (!window.confirm(`Remover a variação "${thumbnail.name}"? Essa ação não pode ser desfeita.`)) {
-      return
-    }
+  const { remove: removeLater, isPending } = useUndoableDelete()
+  const visibleThumbnails = thumbnails.filter((thumbnail) => !isPending(thumbnail.id))
+
+  // Sem confirmação: some da faixa na hora e o aviso oferece "Desfazer" por alguns segundos.
+  const removeThumbnail = (thumbnail: Thumbnail) => {
     setError(null)
-    try {
-      await api.delete(`/api/thumbnails/${thumbnail.id}`)
-      // A edição atual continua na tela; só deixa de corresponder a uma variação salva.
-      if (thumbnail.id === loadedId) setLoadedId(null)
-      await load()
-    } catch (err) {
-      setError(errorMessage(err))
-    }
+    removeLater({
+      id: thumbnail.id,
+      url: `/api/thumbnails/${thumbnail.id}`,
+      message: `Variação "${thumbnail.name}" removida.`,
+      onCommitted: async () => {
+        // A edição atual continua na tela; só deixa de corresponder a uma variação salva.
+        setLoadedId((current) => (current === thumbnail.id ? null : current))
+        await load()
+      }
+    })
   }
 
   return (
@@ -551,7 +555,7 @@ export default function ThumbnailsPage() {
       <EditionHeader
         contentId={contentId}
         current="thumbnail"
-        detail={plural(thumbnails.length, 'variação', 'variações')}
+        detail={plural(visibleThumbnails.length, 'variação', 'variações')}
         actions={
           <>
             {dirty ? (
@@ -611,23 +615,23 @@ export default function ThumbnailsPage() {
             <CardHeader>
               <CardTitle className="flex items-center justify-between">
                 Variações salvas
-                <Badge variant="secondary">{thumbnails.length}</Badge>
+                <Badge variant="secondary">{visibleThumbnails.length}</Badge>
               </CardTitle>
             </CardHeader>
             <CardContent>
-              {thumbnails.length === 0 ? (
+              {visibleThumbnails.length === 0 ? (
                 <p className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">
                   Nenhuma variação salva. Ajuste o texto e o fundo e clique em “Salvar variação”.
                 </p>
               ) : (
                 <ul className="flex gap-3 overflow-x-auto p-1 pb-2">
-                  {thumbnails.map((thumbnail) => (
+                  {visibleThumbnails.map((thumbnail) => (
                     <VariationTile
                       key={thumbnail.id}
                       thumbnail={thumbnail}
                       active={thumbnail.id === loadedId}
                       onLoad={() => loadThumbnail(thumbnail)}
-                      onRemove={() => void removeThumbnail(thumbnail)}
+                      onRemove={() => removeThumbnail(thumbnail)}
                     />
                   ))}
                 </ul>

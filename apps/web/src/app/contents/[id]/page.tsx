@@ -2,12 +2,14 @@
 
 import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { ArrowDown, ArrowUp } from 'lucide-react'
+import { ArrowDown, ArrowUp, Loader2 } from 'lucide-react'
 import type { Content, Script, ScriptStatus, Scene } from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
 import { AgentPanel } from './agent-panel'
 import { EDITION_PAGE_CLASS, EditionHeader } from '@/components/edition-header'
 import { FieldLabel } from '@/components/field-hint'
+import { useToast } from '@/components/toast'
+import { useUndoableDelete } from '@/lib/use-undoable-delete'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -39,12 +41,15 @@ function ScriptCard({
   onChanged: () => Promise<void>
 }) {
   const [editing, setEditing] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const { toast } = useToast()
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     setError(null)
+    setSaving(true)
     try {
       await api.patch(`/api/scripts/${script.id}`, {
         hook: data.get('hook'),
@@ -53,8 +58,11 @@ function ScriptCard({
       })
       setEditing(false)
       await onChanged()
+      toast({ tone: 'success', message: `Versão ${script.version} salva.` })
     } catch (err) {
       setError(errorMessage(err))
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -72,6 +80,10 @@ function ScriptCard({
               try {
                 await api.patch(`/api/scripts/${script.id}`, { status: value })
                 await onChanged()
+                toast({
+                  tone: 'success',
+                  message: `Versão ${script.version} marcada como ${SCRIPT_LABEL[value as ScriptStatus]}.`
+                })
               } catch (err) {
                 setError(errorMessage(err))
               }
@@ -90,7 +102,7 @@ function ScriptCard({
             </SelectContent>
           </Select>
           <Button variant="outline" size="sm" onClick={() => setEditing((v) => !v)}>
-            {editing ? 'fechar' : 'editar'}
+            {editing ? 'Fechar' : 'Editar'}
           </Button>
           <Button
             variant="ghost"
@@ -100,12 +112,13 @@ function ScriptCard({
               try {
                 await api.delete(`/api/scripts/${script.id}`)
                 await onChanged()
+                toast({ tone: 'success', message: `Versão ${script.version} removida.` })
               } catch (err) {
                 setError(errorMessage(err))
               }
             }}
           >
-            remover
+            Remover
           </Button>
         </div>
       </CardHeader>
@@ -125,7 +138,10 @@ function ScriptCard({
               <FieldLabel htmlFor={`cta-${script.id}`} hint="Chamada para ação no final (ex.: saiba mais, compre agora).">CTA</FieldLabel>
               <Textarea id={`cta-${script.id}`} name="cta" defaultValue={script.cta} rows={2} />
             </div>
-            <Button type="submit">Salvar</Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+              {saving ? 'Salvando…' : 'Salvar'}
+            </Button>
           </form>
         ) : (
           <div className="space-y-2 whitespace-pre-wrap">
@@ -155,6 +171,12 @@ export default function ContentPage() {
   const [scripts, setScripts] = useState<Script[]>([])
   const [scenes, setScenes] = useState<Scene[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [creatingScript, setCreatingScript] = useState(false)
+  const [creatingScene, setCreatingScene] = useState(false)
+  const [moving, setMoving] = useState(false)
+  const { toast } = useToast()
+  const { remove: removeLater, isPending } = useUndoableDelete()
+  const visibleScenes = scenes.filter((scene) => !isPending(scene.id))
 
   const load = useCallback(async () => {
     const [c, s, sc] = await Promise.all([
@@ -176,16 +198,20 @@ export default function ContentPage() {
     const form = event.currentTarget
     const data = new FormData(form)
     setError(null)
+    setCreatingScript(true)
     try {
-      await api.post(`/api/contents/${contentId}/scripts`, {
+      const created = await api.post<Script>(`/api/contents/${contentId}/scripts`, {
         hook: data.get('hook'),
         body: data.get('body'),
         cta: data.get('cta')
       })
       form.reset()
       await load()
+      toast({ tone: 'success', message: `Versão ${created.version} criada.` })
     } catch (err) {
       setError(errorMessage(err))
+    } finally {
+      setCreatingScript(false)
     }
   }
 
@@ -194,6 +220,7 @@ export default function ContentPage() {
     const form = event.currentTarget
     const data = new FormData(form)
     setError(null)
+    setCreatingScene(true)
     try {
       await api.post(`/api/contents/${contentId}/scenes`, {
         title: data.get('title'),
@@ -203,13 +230,16 @@ export default function ContentPage() {
       })
       form.reset()
       await load()
+      toast({ tone: 'success', message: `Cena "${String(data.get('title') ?? '')}" adicionada.` })
     } catch (err) {
       setError(errorMessage(err))
+    } finally {
+      setCreatingScene(false)
     }
   }
 
   const move = async (index: number, direction: -1 | 1) => {
-    const next = [...scenes]
+    const next = [...visibleScenes]
     const target = index + direction
     if (target < 0 || target >= next.length) return
     const current = next[index]
@@ -218,6 +248,9 @@ export default function ContentPage() {
     next[index] = swap
     next[target] = current
     setError(null)
+    setMoving(true)
+    // Mostra a nova ordem já; a lista recarrega com a ordem salva.
+    setScenes(next)
     try {
       await api.put(`/api/contents/${contentId}/scenes/order`, {
         ids: next.map((scene) => scene.id)
@@ -225,6 +258,9 @@ export default function ContentPage() {
       await load()
     } catch (err) {
       setError(errorMessage(err))
+      await load().catch(() => undefined)
+    } finally {
+      setMoving(false)
     }
   }
 
@@ -234,13 +270,13 @@ export default function ContentPage() {
         contentId={contentId}
         current="roteiro"
         content={content}
-        detail={`${plural(scripts.length, 'versão', 'versões')} · ${plural(scenes.length, 'cena', 'cenas')}`}
+        detail={`${plural(scripts.length, 'versão', 'versões')} · ${plural(visibleScenes.length, 'cena', 'cenas')}`}
       />
 
       {error ? (
         <div
           role="alert"
-          className="flex gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm"
+          className="flex gap-3 rounded-lg border border-destructive/40 bg-destructive-soft p-3 text-sm"
         >
           <div className="space-y-1">
             <p className="font-medium text-destructive">Não foi possível concluir</p>
@@ -267,7 +303,10 @@ export default function ContentPage() {
               <FieldLabel htmlFor="new-cta" hint="Chamada para ação no final (ex.: saiba mais, compre agora).">CTA</FieldLabel>
               <Textarea id="new-cta" name="cta" rows={2} placeholder="Chamada para ação" />
             </div>
-            <Button type="submit">Nova versão</Button>
+            <Button type="submit" disabled={creatingScript}>
+              {creatingScript ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+              {creatingScript ? 'Criando…' : 'Nova versão'}
+            </Button>
           </form>
 
           <div className="space-y-3">
@@ -302,23 +341,24 @@ export default function ContentPage() {
               <FieldLabel htmlFor="scene-dialogue" hint="Fala, narração ou texto que aparece na tela.">Fala / texto</FieldLabel>
               <Textarea id="scene-dialogue" name="dialogue" rows={2} />
             </div>
-            <Button className="md:col-span-2" type="submit">
-              Adicionar cena
+            <Button className="md:col-span-2" type="submit" disabled={creatingScene}>
+              {creatingScene ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+              {creatingScene ? 'Adicionando…' : 'Adicionar cena'}
             </Button>
           </form>
 
-          {scenes.length === 0 ? (
+          {visibleScenes.length === 0 ? (
             <p className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground">
               Nenhuma cena ainda. Descreva a primeira no formulário acima.
             </p>
           ) : null}
 
           <ol className="space-y-2">
-            {scenes.map((scene, index) => (
+            {visibleScenes.map((scene, index) => (
               <li key={scene.id} className="flex flex-wrap items-center justify-between gap-2 border-t py-2">
                 <div className="text-sm">
                   <span className="font-medium">
-                    {scene.position}. {scene.title}
+                    {index + 1}. {scene.title}
                   </span>
                   <span className="text-muted-foreground">
                     {' '}
@@ -333,8 +373,8 @@ export default function ContentPage() {
                     variant="outline"
                     size="icon"
                     aria-label={`Mover cena ${scene.title} para cima`}
-                    disabled={index === 0}
-                    onClick={() => move(index, -1)}
+                    disabled={index === 0 || moving}
+                    onClick={() => void move(index, -1)}
                   >
                     <ArrowUp className="size-4" aria-hidden="true" />
                   </Button>
@@ -342,8 +382,8 @@ export default function ContentPage() {
                     variant="outline"
                     size="icon"
                     aria-label={`Mover cena ${scene.title} para baixo`}
-                    disabled={index === scenes.length - 1}
-                    onClick={() => move(index, 1)}
+                    disabled={index === visibleScenes.length - 1 || moving}
+                    onClick={() => void move(index, 1)}
                   >
                     <ArrowDown className="size-4" aria-hidden="true" />
                   </Button>
@@ -351,15 +391,16 @@ export default function ContentPage() {
                     variant="ghost"
                     size="sm"
                     className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                    onClick={async () => {
-                      if (!confirmDelete(`cena ${index + 1}`)) return
+                    aria-label={`Remover cena ${scene.title}`}
+                    onClick={() => {
+                      // Sem confirmação: a cena some e o aviso oferece "Desfazer".
                       setError(null)
-                      try {
-                        await api.delete(`/api/scenes/${scene.id}`)
-                        await load()
-                      } catch (err) {
-                        setError(errorMessage(err))
-                      }
+                      removeLater({
+                        id: scene.id,
+                        url: `/api/scenes/${scene.id}`,
+                        message: `Cena "${scene.title}" removida.`,
+                        onCommitted: load
+                      })
                     }}
                   >
                     Remover

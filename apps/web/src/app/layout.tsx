@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { Anton, Archivo_Black, Bebas_Neue, Geist, Geist_Mono } from 'next/font/google'
 import { AppShell } from '@/components/app-shell'
+import { ToastProvider } from '@/components/toast'
 import './globals.css'
 
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist-sans' })
@@ -24,7 +25,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`dark ${geist.variable} ${geistMono.variable} ${bebas.variable} ${anton.variable} ${archivo.variable}`}
     >
       <body>
-        <AppShell>{children}</AppShell>
+        <ToastProvider>
+          <AppShell>{children}</AppShell>
+        </ToastProvider>
       </body>
     </html>
   )

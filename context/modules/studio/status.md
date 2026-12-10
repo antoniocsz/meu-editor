@@ -48,7 +48,11 @@
   só de páginas do app; salvar/remover reinicia a API na mesma porta. A página nunca recebe o
   valor, só se existe; mostra "Definida no .env" quando o serviço já está disponível pelo `.env`.
   Fora do desktop, instruções do `.env`. Textos da tela sem jargão (achado 9 em Configurações).
-- Pendências: achados 6–16 de `context/features/app-desktop/ux-review.md`. No celular o inspetor
+- Feito: avisos e desfazer (task 59) — `components/toast.tsx` (avisos globais, aria-live) e
+  `lib/use-undoable-delete.ts` (some na hora, "Desfazer" por 6 s, DELETE adiado com keepalive e
+  enviado ao sair da página). Desfazer em cena, variação e item da Biblioteca; confirm só para
+  edição e versão de roteiro (cascata). Roteiro com carregamento e aviso nas ações.
+- Pendências: achados 6, 8–10, 13–16 de `context/features/app-desktop/ux-review.md`. No celular o inspetor
   fica acima da linha do tempo (selecionar um bloco não rola até ele).
 - Decisões:
   - `runMigrations` desliga `PRAGMA foreign_keys` antes do `BEGIN` e restaura ao final de cada
