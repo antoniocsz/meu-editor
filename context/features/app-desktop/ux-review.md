@@ -53,7 +53,9 @@ do código de `apps/web/src`. Severidade na escala de Nielsen: **4** catastrófi
   linguagem sem jargão, erros com orientação, `plural()` único; parte do 6 (3 últimas execuções).
 - **Feito (task 61, 2026-12-09):** achado 6 completo — "Nova versão" duplica a atual e abre em
   edição; versões anteriores recolhidas.
-- **Próximo:** atalhos Ctrl+N/Ctrl+K e busca na Biblioteca (13), menos ícones (i) (15).
+- **Feito (task 62, 2026-12-09):** achado 13 — Ctrl+K (busca rápida), Ctrl+N (nova edição), busca e
+  filtro por tipo na Biblioteca. Fica de fora "Usar nesta edição" nos arquivos.
+- **Próximo:** menos ícones (i) (15); depois, instalador Windows.
 
 ## Ordem sugerida
 

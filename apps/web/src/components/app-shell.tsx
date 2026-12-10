@@ -1,9 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
-import { useEffect, useState } from 'react'
-import { Bot, Clapperboard, LibraryBig, Menu, Settings, X } from 'lucide-react'
+import { usePathname, useRouter } from 'next/navigation'
+import { useCallback, useEffect, useState } from 'react'
+import { Bot, Clapperboard, LibraryBig, Menu, Search, Settings, X } from 'lucide-react'
+import { CommandPalette, modKey } from '@/components/command-palette'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
@@ -22,10 +23,43 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const current = pathname.replace(/\/+$/, '') || '/'
   const [open, setOpen] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [mod, setMod] = useState('Ctrl')
+  const router = useRouter()
 
   useEffect(() => {
     setOpen(false)
   }, [current])
+
+  useEffect(() => setMod(modKey()), [])
+
+  /** Ctrl+N: em Edições foca o campo; de outra tela, vai para lá e o campo recebe o foco. */
+  const newEdition = useCallback(() => {
+    const field = document.getElementById('edition-title')
+    if (current === '/' && field) {
+      field.scrollIntoView({ block: 'center' })
+      field.focus()
+    } else {
+      router.push('/?nova=1')
+    }
+  }, [current, router])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return
+      const key = event.key.toLowerCase()
+      if (key === 'k') {
+        event.preventDefault()
+        setPaletteOpen((value) => !value)
+      } else if (key === 'n') {
+        event.preventDefault()
+        setPaletteOpen(false)
+        newEdition()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [newEdition])
 
   return (
     <div className="flex min-h-dvh flex-col lg:flex-row">
@@ -73,6 +107,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             open ? 'block' : 'hidden lg:block'
           )}
         >
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="mb-2 flex min-h-11 w-full items-center gap-2.5 rounded-md border border-border/80 bg-background/60 px-3 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:min-h-9"
+            aria-keyshortcuts="Control+K Meta+K"
+          >
+            <Search className="size-4 shrink-0" aria-hidden="true" />
+            <span className="flex-1 text-left">Buscar</span>
+            <kbd className="rounded border bg-secondary px-1.5 py-0.5 font-mono text-[11px]">
+              {mod}+K
+            </kbd>
+          </button>
           <ul className="flex flex-col gap-1">
             {NAV_ITEMS.map((item) => {
               const active = isActive(current, item.href)
@@ -101,6 +147,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {children}
         </div>
       </div>
+
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} onNewEdition={newEdition} />
     </div>
   )
 }

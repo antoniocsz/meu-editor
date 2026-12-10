@@ -1,9 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Search } from 'lucide-react'
 import type { Asset, ImageGenerateResult, ImageProviderInfo } from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
-import { fileTypeLabel } from '@/lib/format'
+import { fileTypeLabel, plural } from '@/lib/format'
+import { Segmented } from '@/components/segmented'
 import { useUndoableDelete } from '@/lib/use-undoable-delete'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -20,6 +22,21 @@ const KIND_LABEL: Record<string, string> = {
   video: 'vídeo',
   audio: 'áudio',
   document: 'documento'
+}
+
+type KindFilter = 'all' | 'image' | 'video' | 'audio' | 'document'
+
+/** Thumbnail conta como imagem: para quem procura, os dois são "imagens". */
+const KIND_FILTERS: { value: KindFilter; label: string; kinds: string[] }[] = [
+  { value: 'all', label: 'Todos', kinds: [] },
+  { value: 'image', label: 'Imagens', kinds: ['image', 'thumbnail'] },
+  { value: 'video', label: 'Vídeos', kinds: ['video'] },
+  { value: 'audio', label: 'Áudio', kinds: ['audio'] },
+  { value: 'document', label: 'Documentos', kinds: ['document'] }
+]
+
+function normalize(text: string) {
+  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 }
 
 function humanDuration(seconds: number | null) {
@@ -54,6 +71,26 @@ export default function AssetsPage() {
   const [loading, setLoading] = useState(true)
   const { remove: removeLater, isPending } = useUndoableDelete()
   const visible = assets.filter((asset) => !isPending(asset.id))
+  const [query, setQuery] = useState('')
+  const [kind, setKind] = useState<KindFilter>('all')
+
+  // Busca primeiro, depois tipo: a contagem de cada tipo reflete o que a busca encontrou.
+  const searched = useMemo(() => {
+    const term = normalize(query.trim())
+    if (!term) return visible
+    return visible.filter((asset) => normalize(`${asset.name} ${asset.tags.join(' ')}`).includes(term))
+  }, [visible, query])
+  const countFor = (value: KindFilter) => {
+    const kinds = KIND_FILTERS.find((item) => item.value === value)?.kinds ?? []
+    return value === 'all' ? searched.length : searched.filter((asset) => kinds.includes(asset.kind)).length
+  }
+  const shown =
+    kind === 'all'
+      ? searched
+      : searched.filter((asset) =>
+        (KIND_FILTERS.find((item) => item.value === kind)?.kinds ?? []).includes(asset.kind)
+      )
+  const filtering = query.trim() !== '' || kind !== 'all'
 
   const load = useCallback(async () => {
     setAssets(await api.get<Asset[]>('/api/assets'))
@@ -101,7 +138,7 @@ export default function AssetsPage() {
     const data = new FormData(form)
     const file = data.get('file')
     if (!(file instanceof File) || file.size === 0) {
-      setError('selecione um arquivo')
+      setError('Escolha um arquivo para enviar.')
       return
     }
     setError(null)
@@ -137,9 +174,7 @@ export default function AssetsPage() {
             Imagens, vídeos, áudios e documentos locais usados nos conteúdos.
           </p>
         </div>
-        <Badge variant="secondary">
-          {visible.length} {visible.length === 1 ? 'arquivo' : 'arquivos'}
-        </Badge>
+        <Badge variant="secondary">{plural(visible.length, 'arquivo', 'arquivos')}</Badge>
       </header>
 
       {error ? (
@@ -200,7 +235,7 @@ export default function AssetsPage() {
                 onChange={(event) => setPrompt(event.target.value)}
               />
             </Field>
-            <FieldAction>
+            <FieldAction className="flex-col gap-1">
               <Button type="submit" disabled={generating || !prompt}>
                 {generating ? 'Gerando…' : 'Gerar imagem'}
               </Button>
@@ -214,7 +249,7 @@ export default function AssetsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Novo asset</CardTitle>
+          <CardTitle>Enviar arquivo</CardTitle>
         </CardHeader>
         <CardContent>
           <form
@@ -262,8 +297,57 @@ export default function AssetsPage() {
         </p>
       ) : null}
 
-      <section className={loading ? 'hidden' : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'}>
-        {visible.map((asset) => (
+      {!loading && visible.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative w-full sm:w-72">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              type="search"
+              aria-label="Buscar arquivos por nome ou tag"
+              placeholder="Buscar por nome ou tag"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="pl-9"
+            />
+          </div>
+          <Segmented
+            label="Tipo de arquivo"
+            value={kind}
+            onChange={setKind}
+            options={KIND_FILTERS.map((item) => ({
+              value: item.value,
+              label: `${item.label} (${countFor(item.value)})`
+            }))}
+            className="max-w-full overflow-x-auto [scrollbar-width:none]"
+            itemClassName="shrink-0 whitespace-nowrap"
+          />
+        </div>
+      ) : null}
+
+      {!loading && visible.length > 0 && shown.length === 0 ? (
+        <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+          Nenhum arquivo com esses filtros.{' '}
+          <button
+            type="button"
+            className="font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => {
+              setQuery('')
+              setKind('all')
+            }}
+          >
+            Limpar filtros
+          </button>
+        </p>
+      ) : null}
+
+      <section
+        className={loading ? 'hidden' : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'}
+        aria-label={filtering ? `${plural(shown.length, 'arquivo encontrado', 'arquivos encontrados')}` : 'Arquivos'}
+      >
+        {shown.map((asset) => (
           <Card key={asset.id}>
             <CardHeader className="flex-row items-center justify-between gap-2">
               <CardTitle className="truncate text-base">{asset.name}</CardTitle>

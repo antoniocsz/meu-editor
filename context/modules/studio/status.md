@@ -62,7 +62,11 @@
 - Feito: Roteiro com versão recente primeiro (task 61) — "Nova versão" no cabeçalho duplica a
   mais recente e abre a cópia em edição; formulário vazio só sem versão ("Criar versão 1");
   versões anteriores recolhidas em "Versões anteriores (N)".
-- Pendências: achados 10, 13 e 15 de `context/features/app-desktop/ux-review.md`. No celular o inspetor
+- Feito: atalhos e busca rápida (task 62) — `components/command-palette.tsx` (Ctrl/⌘+K: edições
+  por título e ações, setas + Enter, atalhos no rodapé; botão "Buscar" na barra lateral) e
+  Ctrl/⌘+N (vai para Edições via `/?nova=1` e foca "Nova edição"). Biblioteca com busca por
+  nome/tag e filtro por tipo com contagem (thumbnail conta como imagem).
+- Pendências: achados 10 e 15 de `context/features/app-desktop/ux-review.md`. No celular o inspetor
   fica acima da linha do tempo (selecionar um bloco não rola até ele).
 - Decisões:
   - `runMigrations` desliga `PRAGMA foreign_keys` antes do `BEGIN` e restaura ao final de cada

@@ -191,6 +191,13 @@ export default function StudioPage() {
       .finally(() => setLoading(false))
   }, [load])
 
+  // Ctrl+N vindo de outra tela chega como /?nova=1: foca o campo e limpa a URL.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('nova') !== '1') return
+    document.getElementById('edition-title')?.focus()
+    router.replace('/')
+  }, [router])
+
   const campaignName = useCallback(
     (content: Content) => campaigns.find((item) => item.id === content.campaignId)?.name ?? null,
     [campaigns]
