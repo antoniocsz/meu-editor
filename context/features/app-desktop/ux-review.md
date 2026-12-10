@@ -43,7 +43,9 @@ do código de `apps/web/src`. Severidade na escala de Nielsen: **4** catastrófi
   (busca e filtro em Edições); renomeações do achado 9 na navegação.
 - **Feito (task 56, 2026-12-09):** achado 2 (alterações não salvas, Ctrl+S e aviso ao sair na
   thumbnail).
-- **Próximo:** achado 5 (chaves de API em Configurações no app desktop) e o editor de vídeo.
+- **Feito (task 57, 2026-12-09):** editor de vídeo com linha do tempo em faixas e inspetor;
+  Ctrl+S e aviso ao sair também no vídeo.
+- **Próximo:** achado 5 (chaves de API em Configurações no app desktop).
 
 ## Ordem sugerida
 

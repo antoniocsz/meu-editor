@@ -23,8 +23,13 @@ export function removeAssetFile(fileName: string) {
   }
 }
 
-export function createAssetStream(fileName: string) {
-  return fs.createReadStream(assetFilePath(fileName))
+/** `range` em bytes, com fim inclusivo (como no cabeçalho Range do HTTP). */
+export function createAssetStream(fileName: string, range?: { start: number; end: number }) {
+  return fs.createReadStream(assetFilePath(fileName), range)
+}
+
+export function assetFileSize(fileName: string) {
+  return fs.statSync(assetFilePath(fileName)).size
 }
 
 export function assetExists(fileName: string) {

@@ -7,7 +7,13 @@ import {
   type AssetPatch
 } from '@saas/contracts'
 import type { Db } from '../../storage'
-import { assetFilePath, createAssetStream, removeAssetFile, saveAssetBuffer } from '../../storage'
+import {
+  assetFilePath,
+  assetFileSize,
+  createAssetStream,
+  removeAssetFile,
+  saveAssetBuffer
+} from '../../storage'
 import { readAssetMetadata } from './metadata'
 import {
   createAsset,
@@ -52,6 +58,32 @@ const listQuerySchema = {
 
 type IdParams = { id: string }
 
+/**
+ * Lê um cabeçalho `Range: bytes=a-b` (uma faixa só; `a-`, `-n` também). Devolve a faixa com
+ * fim inclusivo, `'invalid'` quando não cabe no arquivo, ou `null` sem cabeçalho/formato
+ * reconhecido (aí a resposta é o arquivo inteiro).
+ */
+export function parseByteRange(
+  header: string | undefined,
+  size: number
+): { start: number; end: number } | 'invalid' | null {
+  const match = header?.match(/^bytes=(\d*)-(\d*)$/)
+  if (!match || (match[1] === '' && match[2] === '')) return null
+  let start: number
+  let end: number
+  if (match[1] === '') {
+    const suffix = Number(match[2])
+    if (suffix === 0) return 'invalid'
+    start = Math.max(0, size - suffix)
+    end = size - 1
+  } else {
+    start = Number(match[1])
+    end = match[2] === '' ? size - 1 : Math.min(Number(match[2]), size - 1)
+  }
+  if (start >= size || start > end) return 'invalid'
+  return { start, end }
+}
+
 function field(fields: Record<string, unknown>, key: string) {
   const raw = fields[key] as { value?: unknown } | undefined
   return raw && typeof raw.value === 'string' ? raw.value : undefined
@@ -79,7 +111,25 @@ export function registerAssetsRoutes(app: FastifyInstance, db: Db) {
     if (asset.mime === 'image/svg+xml') {
       reply.header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'")
     }
-    return reply.send(createAssetStream(getAssetFile(db, req.params.id)))
+    // Range permite ao <video> buscar um ponto do arquivo (cortes, clique na linha do tempo)
+    // sem baixar tudo; sem ele o navegador não consegue mudar o currentTime.
+    const fileName = getAssetFile(db, req.params.id)
+    const size = assetFileSize(fileName)
+    reply.header('accept-ranges', 'bytes')
+    const range = parseByteRange(req.headers.range, size)
+    if (range === 'invalid') {
+      reply.code(416).header('content-range', `bytes */${size}`)
+      return reply.send()
+    }
+    if (range) {
+      reply
+        .code(206)
+        .header('content-range', `bytes ${range.start}-${range.end}/${size}`)
+        .header('content-length', range.end - range.start + 1)
+      return reply.send(createAssetStream(fileName, range))
+    }
+    reply.header('content-length', size)
+    return reply.send(createAssetStream(fileName))
   })
 
   app.post('/api/assets', async (req, reply) => {

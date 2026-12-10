@@ -1,7 +1,32 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
+import { Pause, Play } from 'lucide-react'
 import type { VideoCaption, VideoClip, VideoOverlay } from '@saas/contracts'
+import { Button } from '@/components/ui/button'
+
+/** Controle do player para a linha do tempo (clique na régua, "usar tempo atual"). */
+export type PreviewControls = {
+  seek: (time: number) => void
+}
+
+/** 72.4 → "01:12.4": minutos com dois dígitos e décimos, em fonte mono. */
+export function formatTime(seconds: number): string {
+  const safe = Math.max(0, seconds)
+  const minutes = Math.floor(safe / 60)
+  const rest = safe - minutes * 60
+  return `${String(minutes).padStart(2, '0')}:${rest.toFixed(1).padStart(4, '0')}`
+}
+
+/** Atalhos não disparam enquanto se digita ou com um controle de formulário em foco. */
+function isTypingTarget(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return false
+  return (
+    target.isContentEditable ||
+    ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
+    target.closest('[role="listbox"], [role="combobox"], [role="dialog"]') !== null
+  )
+}
 
 export function PreviewPlayer({
   clips,
@@ -10,7 +35,10 @@ export function PreviewPlayer({
   audioAssetId,
   audioVolume,
   width,
-  height
+  height,
+  maxHeight = '58vh',
+  controls,
+  onTimeChange
 }: {
   clips: VideoClip[]
   captions: VideoCaption[]
@@ -19,12 +47,19 @@ export function PreviewPlayer({
   audioVolume: number
   width: number
   height: number
+  /** Altura máxima do quadro (CSS); a largura acompanha a proporção. */
+  maxHeight?: string
+  controls?: Ref<PreviewControls>
+  onTimeChange?: (time: number) => void
 }) {
   const [index, setIndex] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
   const videoRef = useRef<HTMLVideoElement>(null)
   const audioRef = useRef<HTMLAudioElement>(null)
+  // Deslocamento dentro do clipe a aplicar quando a troca de clipe (busca) montar o vídeo.
+  const pendingOffset = useRef<number | null>(null)
+  const onTimeChangeRef = useRef(onTimeChange)
 
   const durations = useMemo(
     () => clips.map((clip) => Math.max(0, clip.trimEnd - clip.trimStart)),
@@ -38,6 +73,14 @@ export function PreviewPlayer({
   const clip = clips[index]
 
   useEffect(() => {
+    onTimeChangeRef.current = onTimeChange
+  })
+
+  useEffect(() => {
+    onTimeChangeRef.current?.(time)
+  }, [time])
+
+  useEffect(() => {
     setIndex(0)
     setTime(0)
     setPlaying(false)
@@ -48,12 +91,24 @@ export function PreviewPlayer({
     audioRef.current.volume = Math.min(1, Math.max(0, audioVolume))
   }, [audioVolume, audioAssetId])
 
-  // Troca de clipe: vídeo no trim e áudio no tempo global da timeline.
+  // Troca de clipe: vídeo no trim (mais o deslocamento de uma busca) e áudio no tempo global.
   useEffect(() => {
     const video = videoRef.current
     if (!video || !clip) return
-    video.currentTime = clip.trimStart
-    if (audioRef.current) audioRef.current.currentTime = starts[index] ?? 0
+    const offset = pendingOffset.current ?? 0
+    pendingOffset.current = null
+    if (audioRef.current) audioRef.current.currentTime = (starts[index] ?? 0) + offset
+    // Vídeo recém-montado (troca de clipe) ainda sem metadados ignora o currentTime:
+    // aplica quando carregar.
+    const apply = () => {
+      video.currentTime = clip.trimStart + offset
+    }
+    if (video.readyState >= 1) {
+      apply()
+      return
+    }
+    video.addEventListener('loadedmetadata', apply, { once: true })
+    return () => video.removeEventListener('loadedmetadata', apply)
   }, [index, clip, starts])
 
   // Play/pause não reinicia o clipe atual.
@@ -69,6 +124,53 @@ export function PreviewPlayer({
     }
   }, [playing, index, clip])
 
+  const seek = (target: number) => {
+    if (clips.length === 0) return
+    const clamped = Math.min(Math.max(0, target), total)
+    let next = starts.findIndex((start, i) => clamped < start + (durations[i] ?? 0))
+    if (next < 0) next = clips.length - 1
+    const offset = Math.max(0, clamped - (starts[next] ?? 0))
+    setTime(clamped)
+    if (audioRef.current) audioRef.current.currentTime = clamped
+    if (next === index && videoRef.current) {
+      videoRef.current.currentTime = (clips[next]?.trimStart ?? 0) + offset
+    } else {
+      pendingOffset.current = offset
+      setIndex(next)
+    }
+  }
+
+  const toggle = () => {
+    if (clips.length === 0) return
+    if (!playing && time >= total - 0.05) seek(0)
+    setPlaying((value) => !value)
+  }
+
+  useImperativeHandle(controls, () => ({ seek }))
+
+  // Espaço reproduz/pausa; J e L voltam/avançam 1 s; K reproduz/pausa.
+  const shortcutRef = useRef({ toggle, seek, time })
+  useEffect(() => {
+    shortcutRef.current = { toggle, seek, time }
+  })
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || isTypingTarget(event.target)) return
+      const { toggle: play, seek: go, time: now } = shortcutRef.current
+      const key = event.key.toLowerCase()
+      if (event.key === ' ') {
+        // Num botão em foco, Espaço continua acionando o botão.
+        if (event.target instanceof HTMLElement && event.target.closest('button, a')) return
+        event.preventDefault()
+        play()
+      } else if (key === 'k') play()
+      else if (key === 'j') go(now - 1)
+      else if (key === 'l') go(now + 1)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
   const onTime = () => {
     const video = videoRef.current
     if (!video || !clip) return
@@ -78,8 +180,7 @@ export function PreviewPlayer({
       if (index < clips.length - 1) setIndex(index + 1)
       else {
         setPlaying(false)
-        setTime(0)
-        if (audioRef.current) audioRef.current.currentTime = 0
+        seek(0)
       }
     }
   }
@@ -92,7 +193,7 @@ export function PreviewPlayer({
       {/* Altura limitada à tela: um 9:16 na largura toda passava de 1.500px e escondia os controles. */}
       <div
         className="relative mx-auto overflow-hidden rounded-md border bg-black"
-        style={{ width: `min(100%, calc(58vh * ${width} / ${height}))` }}
+        style={{ width: `min(100%, calc(${maxHeight} * ${width} / ${height}))` }}
       >
         {clip ? (
           <video
@@ -130,8 +231,10 @@ export function PreviewPlayer({
         ) : null}
 
         {activeCaption ? (
-          <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded bg-black/70 px-3 py-1 text-sm text-white">
-            {activeCaption.text}
+          <div className="pointer-events-none absolute inset-x-3 bottom-4 flex justify-center">
+            <span className="rounded bg-black/70 px-3 py-1 text-center text-sm text-white">
+              {activeCaption.text}
+            </span>
           </div>
         ) : null}
       </div>
@@ -140,36 +243,23 @@ export function PreviewPlayer({
         <audio ref={audioRef} src={`/api/assets/${audioAssetId}/file`} loop aria-hidden="true" />
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-        <button
-          type="button"
-          className="rounded-md border border-input px-3 py-1.5 text-sm text-foreground hover:bg-accent"
-          onClick={() => {
-            if (!playing && index >= clips.length - 1) setIndex(0)
-            setPlaying((value) => !value)
-          }}
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={toggle}
           disabled={clips.length === 0}
+          aria-label={playing ? 'Pausar' : 'Reproduzir'}
         >
+          {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
           {playing ? 'Pausar' : 'Play'}
-        </button>
-        <span>
-          {time.toFixed(1)}s / {total.toFixed(1)}s
+        </Button>
+        <span className="font-mono text-sm text-foreground" aria-label="Tempo atual e duração total">
+          {formatTime(time)} <span className="text-subtle-foreground">/ {formatTime(total)}</span>
         </span>
-        <span>
-          clipe {clips.length ? index + 1 : 0}/{clips.length}
+        <span className="text-subtle-foreground">
+          <kbd className="font-mono">Espaço</kbd> reproduz · <kbd className="font-mono">J K L</kbd> navegam
         </span>
-        {audioAssetId ? <span>áudio {Math.round(audioVolume * 100)}%</span> : null}
-      </div>
-
-      <div className="flex h-3 overflow-hidden rounded-full border" aria-hidden="true">
-        {clips.map((item, i) => (
-          <div
-            key={item.id}
-            className={`h-full border-r border-black/30 ${i === index ? 'bg-emerald-500' : 'bg-muted-foreground/40'}`}
-            style={{ width: `${total > 0 ? (durations[i]! / total) * 100 : 0}%` }}
-            title={`${item.name} (${durations[i]!.toFixed(1)}s)`}
-          />
-        ))}
       </div>
     </div>
   )

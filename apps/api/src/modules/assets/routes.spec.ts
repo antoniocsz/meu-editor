@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { FastifyInstance } from 'fastify'
 import { buildApp } from '../../server'
+import { parseByteRange } from './routes'
 import { openDb, assetsRoot } from '../../storage'
 
 const tmpdir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'assets-test-'))
@@ -73,6 +74,27 @@ describe('assets api', () => {
     expect(file.headers['x-content-type-options']).toBe('nosniff')
     expect(String(file.headers['content-disposition'])).toContain('inline')
     expect(file.rawPayload.equals(PNG_1X1)).toBe(true)
+    expect(file.headers['accept-ranges']).toBe('bytes')
+    expect(Number(file.headers['content-length'])).toBe(PNG_1X1.length)
+  })
+
+  it('serve faixas de bytes (Range) para o player buscar no vídeo', async () => {
+    const part = await app.inject({
+      method: 'GET',
+      url: `/api/assets/${assetId}/file`,
+      headers: { range: 'bytes=4-9' }
+    })
+    expect(part.statusCode).toBe(206)
+    expect(part.headers['content-range']).toBe(`bytes 4-9/${PNG_1X1.length}`)
+    expect(part.rawPayload.equals(PNG_1X1.subarray(4, 10))).toBe(true)
+
+    const outside = await app.inject({
+      method: 'GET',
+      url: `/api/assets/${assetId}/file`,
+      headers: { range: `bytes=${PNG_1X1.length}-` }
+    })
+    expect(outside.statusCode).toBe(416)
+    expect(outside.headers['content-range']).toBe(`bytes */${PNG_1X1.length}`)
   })
 
   it('atualiza metadados', async () => {
@@ -136,5 +158,18 @@ describe('assets api', () => {
     const del = await app.inject({ method: 'DELETE', url: `/api/assets/${assetId}` })
     expect(del.statusCode).toBe(204)
     expect(fs.existsSync(path.join(assetsRoot(), fileName))).toBe(false)
+  })
+})
+
+describe('parseByteRange', () => {
+  it('interpreta faixas abertas, de sufixo e inválidas', () => {
+    expect(parseByteRange(undefined, 100)).toBeNull()
+    expect(parseByteRange('bytes=0-9', 100)).toEqual({ start: 0, end: 9 })
+    expect(parseByteRange('bytes=90-', 100)).toEqual({ start: 90, end: 99 })
+    expect(parseByteRange('bytes=-10', 100)).toEqual({ start: 90, end: 99 })
+    expect(parseByteRange('bytes=50-500', 100)).toEqual({ start: 50, end: 99 })
+    expect(parseByteRange('bytes=100-', 100)).toBe('invalid')
+    expect(parseByteRange('bytes=9-3', 100)).toBe('invalid')
+    expect(parseByteRange('bytes=0-1,5-9', 100)).toBeNull()
   })
 })

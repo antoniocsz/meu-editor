@@ -35,8 +35,16 @@
   ao fechar/recarregar; família por amostras na própria fonte, peso/alinhamento/posição em
   botões segmentados (`components/segmented.tsx`, radiogroup com setas); variações salvas em
   faixa de miniaturas, com a carregada marcada como "Em edição".
-- Pendências: achados 5–16 de `context/features/app-desktop/ux-review.md`; prancheta
-  "Editor de vídeo" (linha do tempo com faixas, inspetor de legenda).
+- Feito: editor de vídeo v2 (task 57) — linha do tempo em faixas (Vídeo, Legendas, Destaques,
+  Áudio) com régua e cursor (`components/timeline/timeline-tracks.tsx`); clique na régua leva o
+  player ao tempo; inspetor do item selecionado; "+ Legenda"/"+ Destaque" nascem no tempo atual;
+  player com busca, mm:ss.d e atalhos Espaço/J/K/L; Renderizar no cabeçalho, renders abaixo da
+  linha do tempo. "Overlay" virou "Destaque" na interface. Hook comum `lib/use-unsaved-changes.ts`
+  (Ctrl+S e aviso ao sair) em vídeo e thumbnail.
+- API: `/api/assets/:id/file` responde a Range (206/416) — sem isso o `<video>` não buscava
+  posição e o corte de início dos clipes era ignorado no preview.
+- Pendências: achados 5–16 de `context/features/app-desktop/ux-review.md`. No celular o inspetor
+  fica acima da linha do tempo (selecionar um bloco não rola até ele).
 - Decisões:
   - `runMigrations` desliga `PRAGMA foreign_keys` antes do `BEGIN` e restaura ao final de cada
     migração — sem isso o `DROP TABLE` das tabelas antigas cascatearia os filhos.
