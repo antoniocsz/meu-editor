@@ -7,17 +7,29 @@ import { freePort, startService, stopService, waitForHttp, type Service } from '
 import { splashHtml } from './splash.js'
 import { loadWindowState, trackWindowState } from './window-state.js'
 
-const PROD = process.argv.includes('--prod')
+/**
+ * Instalado (electron-builder): API, web e skills vêm de `resources/` (scripts/stage.mjs) e os
+ * dados ficam em `userData`. No repositório (`pnpm desktop`): código-fonte e `apps/api/data`.
+ */
+const PACKAGED = app.isPackaged
+const PROD = PACKAGED || process.argv.includes('--prod')
 const STARTUP_TIMEOUT_MS = PROD ? 60_000 : 180_000
 
 const repoRoot = path.resolve(app.getAppPath(), '..', '..')
-const apiDir = path.join(repoRoot, 'apps', 'api')
-const webDir = path.join(repoRoot, 'apps', 'web')
+const resources = process.resourcesPath
+// cwd da API: é onde ela procura `.opencode/` (skills dos assistentes) e o `.env`.
+const apiDir = PACKAGED ? path.join(resources, 'project') : path.join(repoRoot, 'apps', 'api')
+const apiArgs = PACKAGED
+  ? [path.join(resources, 'api', 'server.mjs')]
+  : ['--import', 'tsx', 'src/server.ts']
+const webDir = PACKAGED ? path.join(resources, 'web', 'apps', 'web') : path.join(repoRoot, 'apps', 'web')
 const logsDir = path.join(app.getPath('userData'), 'logs')
 const windowStateFile = path.join(app.getPath('userData'), 'window-state.json')
 
-/** Mesmo diretório que `pnpm dev` usa (cwd = apps/api): o desktop abre os projetos existentes. */
-const dataDir = process.env.DATA_DIR ?? path.join(apiDir, 'data')
+/** No repositório, o mesmo diretório do `pnpm dev`: o desktop abre os projetos existentes. */
+const dataDir =
+  process.env.DATA_DIR ??
+  (PACKAGED ? path.join(app.getPath('userData'), 'data') : path.join(repoRoot, 'apps', 'api', 'data'))
 
 const services: Service[] = []
 let mainWindow: BrowserWindow | null = null
@@ -59,7 +71,7 @@ function startApi() {
     {
       name: 'api',
       cwd: apiDir,
-      args: ['--import', 'tsx', 'src/server.ts'],
+      args: apiArgs,
       env: { ...loadSecretsEnv(), PORT: String(apiPort), DATA_DIR: dataDir, NODE_ENV: 'production' },
       logFile: path.join(logsDir, 'api.log')
     },
@@ -100,13 +112,28 @@ async function startBackend() {
   if (PROD && !fs.existsSync(path.join(webDir, '.next', 'BUILD_ID'))) {
     throw new Error('Build da web não encontrado. Rode "pnpm --filter @saas/app-web build" antes.')
   }
-  const nextBin = resolveBin(webDir, path.join('next', 'dist', 'bin', 'next'))
+  // Instalado: servidor standalone do Next. No repositório: `next dev` ou `next start`.
+  const webArgs = PACKAGED
+    ? [path.join(webDir, 'server.js')]
+    : [
+      resolveBin(webDir, path.join('next', 'dist', 'bin', 'next')),
+      PROD ? 'start' : 'dev',
+      '-p',
+      String(webPort),
+      '-H',
+      '127.0.0.1'
+    ]
   const web = startService(
     {
       name: 'web',
       cwd: webDir,
-      args: [nextBin, PROD ? 'start' : 'dev', '-p', String(webPort), '-H', '127.0.0.1'],
-      env: { API_URL: apiUrl(), NEXT_TELEMETRY_DISABLED: '1' },
+      args: webArgs,
+      env: {
+        API_URL: apiUrl(),
+        NEXT_TELEMETRY_DISABLED: '1',
+        PORT: String(webPort),
+        HOSTNAME: '127.0.0.1'
+      },
       logFile: path.join(logsDir, 'web.log')
     },
     onServiceExit('web')

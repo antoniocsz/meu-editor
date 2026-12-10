@@ -44,6 +44,17 @@ pnpm desktop        # Next em modo dev — a primeira abertura compila a interfa
 pnpm desktop:prod   # faz o build da web e abre em modo produção
 ```
 
+Instalador Windows (não precisa do repositório nem de Node na máquina de quem instala):
+
+```bash
+pnpm desktop:dist   # gera apps/desktop/release/Meu-Editor-Setup-<versão>.exe
+```
+
+O instalador é por usuário (sem pedir administrador), deixa escolher a pasta e cria atalhos no
+menu Iniciar e na área de trabalho. Não é assinado: na primeira execução o Windows SmartScreen
+pode avisar — "Mais informações › Executar assim mesmo". Os assistentes usam a CLI do OpenCode
+instalada na máquina (`npm i -g @opencode/cli`).
+
 Testes: `pnpm test` · Typecheck: `pnpm typecheck` · Lint + formatação: `pnpm lint` ·
 Fluxo ponta a ponta: `pnpm test:e2e`
 
@@ -61,7 +72,9 @@ Uma chave salva no app desktop vale no lugar da do `.env`.
 
 ## Dados e logs
 
-- Banco e arquivos: `apps/api/data` (ou `DATA_DIR`) — menu Arquivo › Abrir pasta de dados.
+- Banco e arquivos: `apps/api/data` no repositório (ou `DATA_DIR`); no app instalado,
+  `%APPDATA%/@saas/app-desktop/data` — menu Arquivo › Abrir pasta de dados. Desinstalar não
+  apaga os dados.
 - Logs do app desktop: `%APPDATA%/@saas/app-desktop/logs/{api,web}.log` — menu Arquivo › Abrir
   pasta de logs.
 

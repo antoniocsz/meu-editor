@@ -21,7 +21,11 @@ O produto é single-user e local-first (ADR-001), mas era aberto como site em `l
 
 ## Consequências
 - `pnpm desktop` substitui o par "terminal + navegador" no uso diário.
-- Instalador (`electron-builder`, Next `output: 'standalone'`, API compilada e `DATA_DIR` em
-  `userData`) fica para uma task futura: hoje o app roda a partir do repositório.
+- Instalador (task 64, 2026-12-10): `electron-builder` gera NSIS por usuário a partir de
+  `apps/desktop/stage` (Next `output: 'standalone'` com dependências achatadas, API empacotada
+  com esbuild, FFmpeg/FFprobe só win32-x64, skills `.opencode`). Instalado, `DATA_DIR` fica em
+  `userData/data`. O rewrite `/api/*` do next.config virou o route handler
+  `apps/web/src/app/api/[...path]/route.ts`, que lê `API_URL` em tempo de execução: o destino de
+  um rewrite fica gravado no build e o desktop usa porta livre a cada abertura.
 - Segredos continuam no `.env` da raiz (lido pela API); uma tela para editá-los no desktop é
   trabalho futuro.

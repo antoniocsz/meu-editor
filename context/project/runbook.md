@@ -9,6 +9,7 @@
 |---|---|---|---|
 | dev | local | — | `pnpm dev` (web :3001, API :3000) |
 | desktop | local (Electron) | — | `pnpm desktop`; portas livres escolhidas na abertura; logs em `%APPDATA%/@saas/app-desktop/logs`; chaves de API salvas em Configurações ficam cifradas (safeStorage) em `%APPDATA%/@saas/app-desktop/secrets.json` e valem no lugar das do `.env` |
+| instalador | local (Windows) | — | `pnpm desktop:dist` → `apps/desktop/release/Meu-Editor-Setup-<versão>.exe` (NSIS por usuário, sem assinatura). `scripts/stage.mjs` monta `apps/desktop/stage/{web,api,project}`: Next standalone com `node_modules` achatado, API num arquivo (esbuild) + FFmpeg/FFprobe win32-x64, skills `.opencode`. Instalado: dados em `%APPDATA%/@saas/app-desktop/data` |
 | staging | | | |
 | prod | | | |
 

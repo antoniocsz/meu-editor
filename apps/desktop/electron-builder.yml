@@ -1,0 +1,38 @@
+# Instalador Windows (NSIS, por usuário). Gerado por `pnpm desktop:dist` na raiz.
+# Antes do electron-builder, scripts/stage.mjs monta stage/{web,api,project}.
+appId: com.meueditor.desktop
+productName: Meu Editor
+copyright: Meu Editor
+directories:
+  output: release
+  buildResources: build
+# Só o processo principal do Electron vai no app.asar; ele não tem dependências de runtime.
+files:
+  - dist/**
+  - package.json
+asar: true
+npmRebuild: false
+# stage/{web,api,project} → resources/{web,api,project}. Uma entrada só, a partir de stage/:
+# o electron-builder descarta um node_modules na raiz de cada `from` e, sem o padrão explícito
+# com node_modules/, também os aninhados.
+extraResources:
+  - from: stage
+    to: .
+    filter: ['**/*', '**/node_modules/**']
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Meu Editor
+  # Dados ficam em %APPDATA%: desinstalar não apaga projetos nem chaves.
+  deleteAppDataOnUninstall: false
+  installerLanguages: [pt_BR]
+  language: '1046'
+  artifactName: Meu-Editor-Setup-${version}.${ext}

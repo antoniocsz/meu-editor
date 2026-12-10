@@ -18,3 +18,7 @@ kanban.html
 data/
 
 .next/
+
+# app desktop: montagem e instalador (pnpm desktop:dist)
+apps/desktop/stage/
+apps/desktop/release/

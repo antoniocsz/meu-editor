@@ -9,11 +9,17 @@
     "desktop": "tsc -p tsconfig.json && electron .",
     "desktop:prod": "tsc -p tsconfig.json && electron . --prod",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "stage": "node scripts/stage.mjs",
+    "dist": "tsc -p tsconfig.json && node scripts/stage.mjs && electron-builder --win nsis --config electron-builder.yml"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "electron": "^39.0.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
     "typescript": "^6.0.0"
-  }
+  },
+  "description": "Meu Editor — estúdio local de conteúdo para redes sociais",
+  "author": "Meu Editor"
 }

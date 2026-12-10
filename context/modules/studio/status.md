@@ -69,7 +69,14 @@
 - Feito: menos ícones de ajuda (task 63) — `hint` opcional em `FieldLabel`/`Field`; (i) só onde
   o termo ou a regra não é óbvia (60 → 30; thumbnail 24 → 9). "Espaçamento entre linhas" vira
   "Espaçamento" para caber na coluna.
-- Pendências: achado 10 de `context/features/app-desktop/ux-review.md`. No celular o inspetor
+- Feito: instalador Windows (task 64) — `pnpm desktop:dist` gera
+  `apps/desktop/release/Meu-Editor-Setup-<versão>.exe` (~145 MB). Proxy `/api/*` virou route
+  handler (`app/api/[...path]/route.ts`, `node:http`, streaming, sem timeout). Testado no app
+  empacotado: edição, upload, skills, player com Range e render MP4.
+- Decisão: instalador sem assinatura de código (SmartScreen avisa na 1ª execução); OpenCode segue
+  sendo a CLI instalada na máquina, não vai no pacote.
+- Pendências: nenhuma da revisão de UX (`context/features/app-desktop/ux-review.md`); o achado 10
+  já estava coberto pelo inspetor do vídeo. No celular o inspetor
   fica acima da linha do tempo (selecionar um bloco não rola até ele).
 - Decisões:
   - `runMigrations` desliga `PRAGMA foreign_keys` antes do `BEGIN` e restaura ao final de cada

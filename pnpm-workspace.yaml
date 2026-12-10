@@ -15,3 +15,5 @@ allowBuilds:
   sharp: true
   # binário do Electron (apps/desktop) é baixado no postinstall
   electron: true
+  # instalador Squirrel do electron-builder; usamos NSIS, o script não precisa rodar
+  electron-winstaller: false
