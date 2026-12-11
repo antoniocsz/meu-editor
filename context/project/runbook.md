@@ -10,6 +10,7 @@
 | dev | local | — | `pnpm dev` (web :3001, API :3000) |
 | desktop | local (Electron) | — | `pnpm desktop`; portas livres escolhidas na abertura; logs em `%APPDATA%/@saas/app-desktop/logs`; chaves de API salvas em Configurações ficam cifradas (safeStorage) em `%APPDATA%/@saas/app-desktop/secrets.json` e valem no lugar das do `.env` |
 | instalador | local (Windows) | — | `pnpm desktop:dist` → `apps/desktop/release/Meu-Editor-Setup-<versão>.exe` (NSIS por usuário, sem assinatura). `scripts/stage.mjs` monta `apps/desktop/stage/{web,api,project}`: Next standalone com `node_modules` achatado, API num arquivo (esbuild) + FFmpeg/FFprobe win32-x64, skills `.opencode`. Instalado: dados em `%APPDATA%/@saas/app-desktop/data`; Arquivo › Importar dados copia outra pasta de dados (banco por `VACUUM INTO`, origem só leitura, backup dos dados atuais em `data-backup-<data-hora>`) |
+| legendas automáticas | local | — | Motor local baixado sob demanda para `DATA_DIR/whisper` (whisper.cpp b5907 win-x64 CPU + `ggml-small-q5_1.bin`, SHA-256 fixos em `transcription/local-engine.ts`); fora do Windows x64, `WHISPER_CPP_BIN` (+ `WHISPER_CPP_MODEL`). OpenAI: `whisper-1` (troca por `OPENAI_TRANSCRIBE_MODEL`). Áudio temporário em `DATA_DIR/tmp/transcribe-*`, apagado no fim |
 | staging | | | |
 | prod | | | |
 

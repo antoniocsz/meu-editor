@@ -21,6 +21,10 @@ local-first — roda no seu computador, como app desktop (Electron) ou no navega
   imagem, com imagem de referência), variações salvas e exportação em PNG.
 - **Vídeo** — linha do tempo com faixas (vídeo, legendas, destaques, áudio), inspetor do item
   selecionado, player com atalhos (Espaço, J/K/L) e render em 9:16, 16:9 ou 1:1 com FFmpeg.
+- **Legendas automáticas** — "Gerar legendas" transcreve a fala dos clipes (na ordem e nos
+  cortes da timeline) e cria blocos curtos de legenda, com Desfazer. Dois motores: OpenAI
+  (`whisper-1`, precisa da chave) ou no computador (whisper.cpp + modelo `small`, ~190 MB
+  baixados uma vez, a pedido, com hash conferido; o áudio não sai da máquina).
 - **Biblioteca** — imagens, vídeos, áudios e documentos locais usados nas edições.
 - **Segurança do trabalho** — aviso de alterações não salvas, `Ctrl+S` para salvar e
   "Desfazer" ao remover cenas, variações e arquivos.
@@ -67,7 +71,8 @@ Fluxo ponta a ponta: `pnpm test:e2e`
 ## Chaves de API
 
 A geração de imagem real precisa de uma chave da OpenAI ou do OpenRouter (o gerador manual
-funciona sem chave).
+funciona sem chave). As legendas automáticas pela OpenAI usam a mesma chave; o motor no
+computador não precisa de chave.
 
 - **No app desktop:** Configurações › Chaves de API. A chave fica cifrada pelo sistema
   (`safeStorage`) em `%APPDATA%/@saas/app-desktop/secrets.json` e a API reinicia sozinha.

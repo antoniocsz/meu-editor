@@ -146,7 +146,7 @@ export function buildFilter(
   }
 }
 
-async function probeHasAudio(file: string): Promise<boolean> {
+export async function probeHasAudio(file: string): Promise<boolean> {
   const ffprobe = ffprobeStatic?.path
   if (!ffprobe) return false
   return new Promise((resolve) => {

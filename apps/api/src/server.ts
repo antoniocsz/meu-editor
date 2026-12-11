@@ -14,10 +14,13 @@ import { registerOrchestrationRoutes } from './modules/orchestration/routes'
 import { registerVideoRoutes } from './modules/video/routes'
 import { registerRenderRoutes } from './modules/render/routes'
 import { registerProviderRoutes } from './modules/providers/routes'
+import { registerTranscriptionRoutes, type TranscriptionDeps } from './modules/transcription/routes'
 
 export interface BuildAppOptions {
   db?: Db
   dbPath?: string
+  /** Motores de transcrição trocáveis nos testes. */
+  transcription?: TranscriptionDeps
 }
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
@@ -152,6 +155,7 @@ export function buildApp(options: BuildAppOptions = {}) {
   registerVideoRoutes(app, db)
   registerRenderRoutes(app, db)
   registerProviderRoutes(app, db)
+  registerTranscriptionRoutes(app, db, options.transcription)
 
   if (!options.db) {
     app.addHook('onClose', async () => {

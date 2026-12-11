@@ -73,6 +73,20 @@
   `apps/desktop/release/Meu-Editor-Setup-<versão>.exe` (~145 MB). Proxy `/api/*` virou route
   handler (`app/api/[...path]/route.ts`, `node:http`, streaming, sem timeout). Testado no app
   empacotado: edição, upload, skills, player com Range e render MP4.
+- Feito: legendas automáticas (task 66) — "Gerar legendas" no editor de vídeo
+  (`components/timeline/auto-captions.tsx`, módulo `apps/api/src/modules/transcription`): FFmpeg
+  monta o áudio dos clipes na ordem e nos trims da timeline (silêncio no clipe mudo, sem a trilha),
+  o motor devolve palavras com tempo e `buildCaptions` agrupa em blocos (≤32 caracteres, ≤3 s,
+  quebra em fim de frase ou pausa > 0,6 s). Motores: OpenAI `whisper-1` e whisper.cpp local
+  baixado sob demanda com SHA-256 conferido. Aplica com Desfazer; não salva sozinho.
+  Tempos: o whisper.cpp roda com alinhamento DTW (`-ojf -dtw <modelo> -nfa`) — sem ele as palavras
+  vinham ~2 s adiantadas — e `trimToSpeech` usa o `silencedetect` do FFmpeg para tirar palavras de
+  dentro dos silêncios. Testado com fala real (pt-BR): 1ª legenda em 2,25 s para fala em 2,15 s.
+- Decisão: whisper.cpp em vez de WhisperX — WhisperX é Python + PyTorch (GBs no instalador);
+  o whisper.cpp é um executável de ~9 MB e roda bem na CPU. Modelo `small` q5_1 (190 MB) em vez
+  do `base`: muito melhor em português com tamanho parecido.
+- Decisão: motor local baixado a pedido, não no instalador — quem usa só a OpenAI não carrega
+  190 MB a mais.
 - Feito: importar dados no desktop (task 65) — Arquivo › Importar dados de outra pasta…
   (`apps/desktop/src/data-import.ts`): para a API, move os dados atuais para backup, copia o banco
   com `VACUUM INTO` (origem `readOnly`) e as pastas, corrige `render_jobs.output_path` e sobe a

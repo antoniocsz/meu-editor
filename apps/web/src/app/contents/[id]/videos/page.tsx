@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Captions,
   Check,
   Clock,
   Film,
@@ -24,6 +25,8 @@ import {
   Trash2
 } from 'lucide-react'
 import { EDITION_PAGE_CLASS, EditionHeader } from '@/components/edition-header'
+import { AutoCaptions } from '@/components/timeline/auto-captions'
+import { useToast } from '@/components/toast'
 import { FieldLabel } from '@/components/field-hint'
 import { api, errorMessage } from '@/lib/api'
 import { formatTime, PreviewPlayer, type PreviewControls } from '@/components/timeline/preview-player'
@@ -108,7 +111,14 @@ export default function VideoPage() {
   const [saving, setSaving] = useState(false)
   const [time, setTime] = useState(0)
   const [selection, setSelection] = useState<TimelineSelection | null>(null)
+  const [captionsOpen, setCaptionsOpen] = useState(false)
   const playerRef = useRef<PreviewControls>(null)
+  const { toast } = useToast()
+
+  // Escolher um bloco ou "+ Clipe" troca o painel de legendas automáticas pelo inspetor.
+  useEffect(() => {
+    if (selection) setCaptionsOpen(false)
+  }, [selection])
 
   const dirty = savedSnapshot !== '' && JSON.stringify(payloadOf(project)) !== savedSnapshot
   const activeJob = jobs.some((job) => job.status === 'queued' || job.status === 'running')
@@ -190,6 +200,21 @@ export default function VideoPage() {
     set({ captions: project.captions.map((item) => (item.id === id ? { ...item, ...patch } : item)) })
   const updateOverlay = (id: string, patch: Partial<VideoOverlay>) =>
     set({ overlays: project.overlays.map((item) => (item.id === id ? { ...item, ...patch } : item)) })
+
+  /** Troca as legendas pelas geradas; "Desfazer" devolve as anteriores. */
+  const applyGeneratedCaptions = (captions: VideoCaption[]) => {
+    const previous = project.captions
+    set({ captions })
+    setCaptionsOpen(false)
+    setMessage(null)
+    toast({
+      tone: 'success',
+      message: `${plural(captions.length, 'legenda gerada', 'legendas geradas')}. Revise e salve.`,
+      ...(previous.length > 0
+        ? { action: { label: 'Desfazer', onClick: () => set({ captions: previous }) } }
+        : {})
+    })
+  }
 
   const moveClip = (index: number, direction: -1 | 1) => {
     const target = index + direction
@@ -340,22 +365,34 @@ export default function VideoPage() {
 
         <Card className="@container">
           <CardContent>
-            <Inspector
-              project={project}
-              selection={selection}
-              time={time}
-              videos={videos}
-              audios={audios}
-              assetId={assetId}
-              onAssetChange={setAssetId}
-              onAddClip={addClip}
-              onUpdateClip={updateClip}
-              onMoveClip={moveClip}
-              onUpdateCaption={updateCaption}
-              onUpdateOverlay={updateOverlay}
-              onSet={set}
-              onClear={() => setSelection(null)}
-            />
+            {captionsOpen ? (
+              <AutoCaptions
+                contentId={contentId}
+                hasClips={project.clips.length > 0}
+                existingCount={project.captions.length}
+                dirty={dirty}
+                onSave={save}
+                onApply={applyGeneratedCaptions}
+                onClose={() => setCaptionsOpen(false)}
+              />
+            ) : (
+              <Inspector
+                project={project}
+                selection={selection}
+                time={time}
+                videos={videos}
+                audios={audios}
+                assetId={assetId}
+                onAssetChange={setAssetId}
+                onAddClip={addClip}
+                onUpdateClip={updateClip}
+                onMoveClip={moveClip}
+                onUpdateCaption={updateCaption}
+                onUpdateOverlay={updateOverlay}
+                onSet={set}
+                onClear={() => setSelection(null)}
+              />
+            )}
           </CardContent>
         </Card>
       </div>
@@ -373,6 +410,18 @@ export default function VideoPage() {
               </Button>
               <Button size="sm" variant="outline" onClick={addOverlay}>
                 + Destaque
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                aria-pressed={captionsOpen}
+                onClick={() => {
+                  setSelection(null)
+                  setCaptionsOpen(true)
+                }}
+              >
+                <Captions aria-hidden="true" />
+                Gerar legendas
               </Button>
             </span>
           </CardTitle>
