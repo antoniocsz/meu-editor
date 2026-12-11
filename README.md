@@ -4,6 +4,12 @@ Estúdio local para produzir conteúdo de vídeo e imagem para redes sociais: ro
 thumbnail com IA e edição de vídeo curto com legendas e render em MP4. Single-user e
 local-first — roda no seu computador, como app desktop (Electron) ou no navegador.
 
+![Editor de vídeo: player 9:16 com legendas, inspetor da legenda selecionada e linha do tempo com faixas de vídeo, legendas, destaques e áudio](docs/images/video.png)
+
+| Edições | Roteiro e cenas | Thumbnail |
+| --- | --- | --- |
+| ![Tela inicial com cartões das edições, filtro por status e criação rápida](docs/images/edicoes.png) | ![Roteiro com versões (hook, corpo e CTA) e assistentes de IA](docs/images/roteiro.png) | ![Editor de thumbnail com fundo, tipografia e variações salvas](docs/images/thumbnail.png) |
+
 ## O que dá para fazer
 
 - **Edições** — cada peça (vídeo, thumbnail, imagem, carrossel, post) é uma edição com status;
