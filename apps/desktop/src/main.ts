@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
+import { DB_FILE, importDataDir, summarize, type DataSummary } from './data-import.js'
 import { isSecretName, loadSecretsEnv, secretsStatus, setSecret } from './secrets.js'
 import { freePort, startService, stopService, waitForHttp, type Service } from './services.js'
 import { splashHtml } from './splash.js'
@@ -84,8 +85,11 @@ function startApi() {
   return api
 }
 
-/** Para e sobe a API na mesma porta (a web continua apontando para ela). */
-async function restartApi() {
+/**
+ * Para a API, roda `whileStopped` (ex.: trocar a pasta de dados) e sobe de novo na mesma porta
+ * (a web continua apontando para ela). A API volta mesmo se `whileStopped` falhar.
+ */
+async function restartApi<T>(whileStopped?: () => T): Promise<T | undefined> {
   const current = apiService
   restartingApi = true
   try {
@@ -94,10 +98,87 @@ async function restartApi() {
       stopService(current)
       await exited
     }
-    const api = startApi()
-    await waitForHttp(`${apiUrl()}/health`, STARTUP_TIMEOUT_MS, () => api.child.exitCode === null)
+    try {
+      return whileStopped?.()
+    } finally {
+      const api = startApi()
+      await waitForHttp(`${apiUrl()}/health`, STARTUP_TIMEOUT_MS, () => api.child.exitCode === null)
+    }
   } finally {
     restartingApi = false
+  }
+}
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
+const describe = (summary: DataSummary) =>
+  `${plural(summary.contents, 'edição', 'edições')} e ${plural(summary.assets, 'arquivo', 'arquivos')}`
+
+/**
+ * Arquivo › Importar dados: traz edições e arquivos de outra pasta de dados (ex.: `apps/api/data`
+ * do repositório) para este app. Os dados atuais vão para um backup; a pasta escolhida só é lida.
+ */
+async function importData() {
+  const win = mainWindow
+  if (!win || !webOrigin) return
+  const picked = await dialog.showOpenDialog(win, {
+    title: 'Escolha a pasta de dados do Meu Editor',
+    buttonLabel: 'Importar desta pasta',
+    properties: ['openDirectory']
+  })
+  const source = picked.filePaths[0]
+  if (picked.canceled || !source) return
+
+  const incoming = summarize(source)
+  if (!incoming) {
+    await dialog.showMessageBox(win, {
+      type: 'warning',
+      title: 'Meu Editor',
+      message: 'Essa pasta não tem dados do Meu Editor.',
+      detail: `Escolha a pasta que contém o arquivo ${DB_FILE}. No repositório, é apps/api/data.`,
+      noLink: true
+    })
+    return
+  }
+
+  const current = summarize(dataDir)
+  const replacing = current !== null && (current.contents > 0 || current.assets > 0)
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'question',
+    title: 'Meu Editor',
+    message: `Importar ${describe(incoming)}?`,
+    detail: replacing
+      ? `Os dados atuais deste app (${describe(current)}) serão substituídos. Eles ficam guardados numa pasta de backup ao lado da pasta de dados. A pasta escolhida não é alterada.`
+      : 'A pasta escolhida não é alterada.',
+    buttons: ['Importar', 'Cancelar'],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true
+  })
+  if (response !== 0) return
+
+  await win.loadURL(splashHtml())
+  setStatus('Importando dados…')
+  try {
+    const result = await restartApi(() => importDataDir(source, dataDir))
+    await win.loadURL(`${webOrigin}/`)
+    await dialog.showMessageBox(win, {
+      type: 'info',
+      title: 'Meu Editor',
+      message: 'Importação concluída.',
+      detail: result?.backupDir
+        ? `${describe(incoming)} importados. Os dados anteriores estão em:\n${result.backupDir}`
+        : `${describe(incoming)} importados.`,
+      noLink: true
+    })
+  } catch (err) {
+    await win.loadURL(`${webOrigin}/`).catch(() => undefined)
+    await dialog.showMessageBox(win, {
+      type: 'error',
+      title: 'Meu Editor',
+      message: 'Não foi possível importar os dados.',
+      detail: `${err instanceof Error ? err.message : String(err)}\n\nOs dados deste app continuam como estavam.`,
+      noLink: true
+    })
   }
 }
 
@@ -255,6 +336,8 @@ function buildMenu() {
     {
       label: 'Arquivo',
       submenu: [
+        { label: 'Importar dados de outra pasta…', click: () => void importData() },
+        { type: 'separator' },
         { label: 'Abrir pasta de dados', click: () => void shell.openPath(dataDir) },
         { label: 'Abrir pasta de logs', click: () => void shell.openPath(logsDir) },
         { type: 'separator' },

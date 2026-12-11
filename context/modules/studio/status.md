@@ -73,6 +73,12 @@
   `apps/desktop/release/Meu-Editor-Setup-<versão>.exe` (~145 MB). Proxy `/api/*` virou route
   handler (`app/api/[...path]/route.ts`, `node:http`, streaming, sem timeout). Testado no app
   empacotado: edição, upload, skills, player com Range e render MP4.
+- Feito: importar dados no desktop (task 65) — Arquivo › Importar dados de outra pasta…
+  (`apps/desktop/src/data-import.ts`): para a API, move os dados atuais para backup, copia o banco
+  com `VACUUM INTO` (origem `readOnly`) e as pastas, corrige `render_jobs.output_path` e sobe a
+  API. Falha no meio devolve o backup.
+- Decisão: importar substitui (com backup) em vez de mesclar — mesclar exigiria resolver
+  conflitos de ids e de arquivos; para quem migra do repositório para o app, substituir basta.
 - Decisão: instalador sem assinatura de código (SmartScreen avisa na 1ª execução); OpenCode segue
   sendo a CLI instalada na máquina, não vai no pacote.
 - Pendências: nenhuma da revisão de UX (`context/features/app-desktop/ux-review.md`); o achado 10

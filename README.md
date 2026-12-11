@@ -75,6 +75,9 @@ Uma chave salva no app desktop vale no lugar da do `.env`.
 - Banco e arquivos: `apps/api/data` no repositório (ou `DATA_DIR`); no app instalado,
   `%APPDATA%/@saas/app-desktop/data` — menu Arquivo › Abrir pasta de dados. Desinstalar não
   apaga os dados.
+- Levar edições do repositório para o app instalado: Arquivo › Importar dados de outra pasta… e
+  escolha `apps/api/data`. A pasta escolhida só é lida; os dados que o app tinha vão para um
+  backup ao lado (`data-backup-<data-hora>`).
 - Logs do app desktop: `%APPDATA%/@saas/app-desktop/logs/{api,web}.log` — menu Arquivo › Abrir
   pasta de logs.
 
