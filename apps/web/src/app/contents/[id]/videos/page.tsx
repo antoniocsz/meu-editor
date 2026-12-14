@@ -2,6 +2,7 @@
 
 import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { DEFAULT_CAPTION_STYLE } from '@saas/contracts'
 import type {
   Asset,
   RenderFormat,
@@ -26,6 +27,7 @@ import {
 } from 'lucide-react'
 import { EDITION_PAGE_CLASS, EditionHeader } from '@/components/edition-header'
 import { AutoCaptions } from '@/components/timeline/auto-captions'
+import { CaptionStyleControl } from '@/components/timeline/caption-style'
 import { useToast } from '@/components/toast'
 import { FieldLabel } from '@/components/field-hint'
 import { api, errorMessage } from '@/lib/api'
@@ -47,6 +49,7 @@ const EMPTY: VideoProject = {
   clips: [],
   captions: [],
   overlays: [],
+  captionStyle: DEFAULT_CAPTION_STYLE,
   audioAssetId: null,
   audioVolume: 1,
   width: 1080,
@@ -61,13 +64,14 @@ const NEW_ITEM_SECONDS = 2.5
 
 type TimelinePayload = Pick<
   VideoProject,
-  'clips' | 'captions' | 'overlays' | 'audioAssetId' | 'audioVolume' | 'width' | 'height'
+  'clips' | 'captions' | 'overlays' | 'captionStyle' | 'audioAssetId' | 'audioVolume' | 'width' | 'height'
 >
 
 const payloadOf = (project: VideoProject): TimelinePayload => ({
   clips: project.clips,
   captions: project.captions,
   overlays: project.overlays,
+  captionStyle: project.captionStyle,
   audioAssetId: project.audioAssetId,
   audioVolume: project.audioVolume,
   width: project.width,
@@ -352,6 +356,7 @@ export default function VideoPage() {
               clips={project.clips}
               captions={project.captions}
               overlays={project.overlays}
+              captionStyle={project.captionStyle}
               audioAssetId={project.audioAssetId}
               audioVolume={project.audioVolume}
               width={project.width}
@@ -371,6 +376,8 @@ export default function VideoPage() {
                 hasClips={project.clips.length > 0}
                 existingCount={project.captions.length}
                 dirty={dirty}
+                captionStyle={project.captionStyle}
+                onCaptionStyleChange={(captionStyle) => set({ captionStyle })}
                 onSave={save}
                 onApply={applyGeneratedCaptions}
                 onClose={() => setCaptionsOpen(false)}
@@ -688,6 +695,14 @@ function Inspector({
             <Clock aria-hidden="true" />
             Começar no tempo atual ({formatTime(time)})
           </Button>
+          {isCaption ? (
+            <div className="border-t pt-3">
+              <CaptionStyleControl
+                value={project.captionStyle}
+                onChange={(captionStyle) => onSet({ captionStyle })}
+              />
+            </div>
+          ) : null}
           {!isCaption && 'position' in item ? (
             <div className="space-y-1.5">
               <FieldLabel>Posição</FieldLabel>

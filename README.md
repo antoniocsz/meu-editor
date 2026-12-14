@@ -25,6 +25,10 @@ local-first — roda no seu computador, como app desktop (Electron) ou no navega
   cortes da timeline) e cria blocos curtos de legenda, com Desfazer. Dois motores: OpenAI
   (`whisper-1`, precisa da chave) ou no computador (whisper.cpp + modelo `small`, ~190 MB
   baixados uma vez, a pedido, com hash conferido; o áudio não sai da máquina).
+- **Estilo das legendas** — Caixa (frase sobre fundo escuro), Destaque (a palavra falada
+  colorida, estilo Reels) ou Palavra (uma palavra por vez, grande), com cor do destaque. O player
+  mostra o mesmo estilo do MP4; legendas digitadas também ganham destaque (tempo distribuído pelo
+  texto).
 - **Biblioteca** — imagens, vídeos, áudios e documentos locais usados nas edições.
 - **Segurança do trabalho** — aviso de alterações não salvas, `Ctrl+S` para salvar e
   "Desfazer" ao remover cenas, variações e arquivos.

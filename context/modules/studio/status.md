@@ -73,6 +73,15 @@
   `apps/desktop/release/Meu-Editor-Setup-<versão>.exe` (~145 MB). Proxy `/api/*` virou route
   handler (`app/api/[...path]/route.ts`, `node:http`, streaming, sem timeout). Testado no app
   empacotado: edição, upload, skills, player com Range e render MP4.
+- Feito: legenda palavra a palavra (task 67) — `captionStyle` no projeto de vídeo (`box` |
+  `highlight` | `word` + cor) e `words` opcional em cada legenda. `captionWords()` em
+  `@saas/contracts` dá o tempo de cada palavra para player e render (usa a transcrição; se o texto
+  mudou de número de palavras, distribui pelo tamanho; legenda movida leva as palavras junto).
+  Render: `highlight`/`word` viram um ASS (`render/captions-ass.ts`, um evento por palavra) no
+  filtro `subtitles` do libass, com só a Arial Bold numa pasta do job (`fontsdir`) para o
+  fontconfig não varrer C:/Windows/Fonts; `box` segue no `drawtext`. Player: tempo por
+  `requestAnimationFrame` durante a reprodução (o `timeupdate` dá só ~4/s), página avisada a
+  cada 0,1 s. Testado com render real: quadro do MP4 igual ao player.
 - Feito: legendas automáticas (task 66) — "Gerar legendas" no editor de vídeo
   (`components/timeline/auto-captions.tsx`, módulo `apps/api/src/modules/transcription`): FFmpeg
   monta o áudio dos clipes na ordem e nos trims da timeline (silêncio no clipe mudo, sem a trilha),

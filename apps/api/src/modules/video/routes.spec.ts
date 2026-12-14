@@ -44,6 +44,37 @@ describe('video api', () => {
     await app.close()
   })
 
+  it('guarda o estilo das legendas e as palavras com tempo', async () => {
+    const empty = await app.inject({ method: 'GET', url: `/api/contents/${contentId}/video` })
+    expect(empty.json().captionStyle).toEqual({ preset: 'box', color: '#F5B23D' })
+
+    const payload = {
+      clips: [],
+      captions: [
+        { id: 'w1', text: 'Olá mundo', start: 0, end: 1, words: [{ text: 'Olá', start: 0, end: 0.4 }, { text: 'mundo', start: 0.4, end: 1 }] }
+      ],
+      overlays: [],
+      captionStyle: { preset: 'highlight', color: '#22D3EE' }
+    }
+    const res = await app.inject({ method: 'PUT', url: `/api/contents/${contentId}/video`, payload })
+    expect(res.statusCode).toBe(200)
+    expect(res.json().captionStyle).toEqual({ preset: 'highlight', color: '#22D3EE' })
+    expect(res.json().captions[0].words).toHaveLength(2)
+
+    const invalid = await app.inject({
+      method: 'PUT',
+      url: `/api/contents/${contentId}/video`,
+      payload: { ...payload, captionStyle: { preset: 'highlight', color: 'amarelo' } }
+    })
+    expect(invalid.statusCode).toBe(400)
+    const unknown = await app.inject({
+      method: 'PUT',
+      url: `/api/contents/${contentId}/video`,
+      payload: { ...payload, captionStyle: { preset: 'neon', color: '#FFFFFF' } }
+    })
+    expect(unknown.statusCode).toBe(400)
+  })
+
   it('retorna projeto vazio por padrão', async () => {
     const res = await app.inject({ method: 'GET', url: `/api/contents/${contentId}/video` })
     expect(res.statusCode).toBe(200)

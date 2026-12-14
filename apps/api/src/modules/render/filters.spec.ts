@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { VideoProject } from '@saas/contracts'
-import { buildFilter } from './renderer'
+import { buildFilter, removeTemporaryFiles } from './renderer'
 
 const exportDir = fs.mkdtempSync(path.join(os.tmpdir(), 'filter-test-'))
 
@@ -15,6 +15,7 @@ const project = (patch: Partial<VideoProject> = {}): VideoProject => ({
   ],
   captions: [{ id: 'cap', text: 'Olá', start: 0, end: 1 }],
   overlays: [],
+  captionStyle: { preset: 'box', color: '#F5B23D' },
   audioAssetId: null,
   audioVolume: 1,
   width: 1080,
@@ -96,5 +97,24 @@ describe('buildFilter', () => {
         'job-5'
       )
     ).toThrow(/trim inválido/)
+  })
+  it('legenda destacada vira ASS no libass, sem drawtext de legenda', () => {
+    const plan = buildFilter(
+      project({ captionStyle: { preset: 'highlight', color: '#F5B23D' } }),
+      1080,
+      1920,
+      exportDir,
+      'job-ass'
+    )
+    expect(plan.filter).toContain('subtitles=filename=cap-job-ass-captions.ass')
+    expect(plan.filter).not.toContain('textfile=cap-job-ass-0.txt')
+    const ass = fs.readFileSync(path.join(exportDir, 'cap-job-ass-captions.ass'), 'utf8')
+    expect(ass).toContain('Dialogue:')
+    if (process.platform === 'win32' && fs.existsSync('C:/Windows/Fonts/arialbd.ttf')) {
+      expect(plan.filter).toContain(':fontsdir=cap-job-ass-fonts')
+      expect(fs.existsSync(path.join(exportDir, 'cap-job-ass-fonts', 'arialbd.ttf'))).toBe(true)
+    }
+    expect(removeTemporaryFiles(exportDir, 'job-ass')).toBeGreaterThanOrEqual(1)
+    expect(fs.readdirSync(exportDir).filter((name) => name.startsWith('cap-job-ass'))).toEqual([])
   })
 })

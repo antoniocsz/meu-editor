@@ -162,7 +162,8 @@ export function buildCaptions(
       id: randomUUID().slice(0, 8),
       text: group.map((item) => item.text).join(' '),
       start: round2(start),
-      end: round2(Math.max(end, start + 0.05))
+      end: round2(Math.max(end, start + 0.05)),
+      words: group.map((item) => ({ text: item.text, start: round2(item.start), end: round2(item.end) }))
     }
   })
 }

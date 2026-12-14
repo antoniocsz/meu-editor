@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { NotFoundError } from '@saas/contracts'
+import { DEFAULT_CAPTION_STYLE, NotFoundError } from '@saas/contracts'
 import type { VideoProject, VideoProjectInput } from '@saas/contracts'
 import type { Db } from '../../storage'
 
@@ -102,6 +102,7 @@ export function getVideoProject(db: Db, contentId: string): VideoProject {
       clips: [],
       captions: [],
       overlays: [],
+      captionStyle: DEFAULT_CAPTION_STYLE,
       audioAssetId: null,
       audioVolume: 1,
       width: 1080,
@@ -121,6 +122,7 @@ export function getVideoProject(db: Db, contentId: string): VideoProject {
     clips: config.clips ?? [],
     captions: config.captions ?? [],
     overlays: config.overlays ?? [],
+    captionStyle: config.captionStyle ?? DEFAULT_CAPTION_STYLE,
     audioAssetId: config.audioAssetId ?? null,
     audioVolume: config.audioVolume ?? 1,
     width: config.width ?? 1080,
@@ -135,6 +137,7 @@ export function saveVideoProject(db: Db, contentId: string, input: VideoProjectI
     clips: input.clips,
     captions: input.captions,
     overlays: input.overlays,
+    captionStyle: input.captionStyle ?? DEFAULT_CAPTION_STYLE,
     audioAssetId: input.audioAssetId ?? null,
     audioVolume: input.audioVolume ?? 1,
     width: input.width ?? 1080,

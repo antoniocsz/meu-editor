@@ -3,12 +3,13 @@ import path from 'node:path'
 import { spawn, type ChildProcess } from 'node:child_process'
 import ffmpegPath from 'ffmpeg-static'
 import ffprobeStatic from 'ffprobe-static'
-import type { RenderFormat, RenderJob, VideoProject } from '@saas/contracts'
+import { DEFAULT_CAPTION_STYLE, type RenderFormat, type RenderJob, type VideoProject } from '@saas/contracts'
 import type { Db } from '../../storage'
 import { assetFilePath, dataRoot } from '../../storage'
 import { getAssetFile } from '../assets/repository'
 import { getVideoProject, validateVideoProject } from '../video/repository'
 import { updateRenderJob } from './repository'
+import { buildCaptionsAss } from './captions-ass'
 
 export const FORMATS: Record<RenderFormat, [number, number]> = {
   '9:16': [1080, 1920],
@@ -28,6 +29,21 @@ function fontOption() {
     return `fontfile=${escapeFilterPath(windowsFont)}`
   }
   return "font='Sans'"
+}
+
+/**
+ * Fonte das legendas ASS. No Windows, copia só a Arial Bold para uma pasta do job: apontar o
+ * libass para C:/Windows/Fonts inteiro faz o fontconfig varrer centenas de fontes a cada render.
+ */
+function assFont(exportDir: string, jobId: string): { font: string; fontsDir: string | null } {
+  const windowsFont = 'C:/Windows/Fonts/arialbd.ttf'
+  if (process.platform === 'win32' && fs.existsSync(windowsFont)) {
+    const fontsDir = `cap-${jobId}-fonts`
+    fs.mkdirSync(path.join(exportDir, fontsDir), { recursive: true })
+    fs.copyFileSync(windowsFont, path.join(exportDir, fontsDir, 'arialbd.ttf'))
+    return { font: 'Arial', fontsDir }
+  }
+  return { font: 'Sans', fontsDir: null }
 }
 
 export interface FilterPlan {
@@ -80,7 +96,21 @@ export function buildFilter(
   const draw: string[] = []
   const font = fontOption()
 
-  project.captions.forEach((caption, index) => {
+  const captionStyle = project.captionStyle ?? DEFAULT_CAPTION_STYLE
+  if (captionStyle.preset !== 'box' && project.captions.length > 0) {
+    // Destaque palavra a palavra: o libass desenha, com um evento por palavra.
+    const { font: assFontName, fontsDir } = assFont(exportDir, jobId)
+    const file = `cap-${jobId}-captions.ass`
+    fs.writeFileSync(
+      path.join(exportDir, file),
+      buildCaptionsAss(project.captions, captionStyle, { width, height, font: assFontName }),
+      'utf8'
+    )
+    draw.push(`subtitles=filename=${file}${fontsDir ? `:fontsdir=${fontsDir}` : ''}`)
+  }
+
+  const boxCaptions = captionStyle.preset === 'box' ? project.captions : []
+  boxCaptions.forEach((caption, index) => {
     const file = `cap-${jobId}-${index}.txt`
     fs.writeFileSync(path.join(exportDir, file), caption.text, 'utf8')
     draw.push(
@@ -215,7 +245,7 @@ export function removeTemporaryFiles(exportDir: string, jobId: string): number {
   let removed = 0
   for (const file of fs.readdirSync(exportDir)) {
     if (file.startsWith(`cap-${jobId}-`) || file.startsWith(`ov-${jobId}-`)) {
-      fs.rmSync(path.join(exportDir, file), { force: true })
+      fs.rmSync(path.join(exportDir, file), { recursive: true, force: true })
       removed++
     }
   }

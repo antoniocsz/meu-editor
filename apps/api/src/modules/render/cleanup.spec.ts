@@ -21,6 +21,7 @@ const project = (): VideoProject => ({
   clips: [{ id: 'c1', assetId: 'a1', name: 'Cena', trimStart: 0, trimEnd: 2, volume: 1 }],
   captions: [{ id: 'cap', text: 'Olá', start: 0, end: 1 }],
   overlays: [{ id: 'ov', text: 'CTA', start: 0, end: 1, position: 'bottom' }],
+  captionStyle: { preset: 'box', color: '#F5B23D' },
   audioAssetId: null,
   audioVolume: 1,
   width: 1080,

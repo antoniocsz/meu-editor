@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import type {
+  CaptionStyle,
   TranscribeResult,
   TranscriptionProviderId,
   TranscriptionProviderInfo,
@@ -12,6 +13,7 @@ import { Captions, Download, Loader2, RotateCw } from 'lucide-react'
 import { api, errorMessage } from '@/lib/api'
 import { FieldLabel } from '@/components/field-hint'
 import { Segmented } from '@/components/segmented'
+import { CaptionStyleControl } from '@/components/timeline/caption-style'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
@@ -42,6 +44,8 @@ export function AutoCaptions({
   hasClips,
   existingCount,
   dirty,
+  captionStyle,
+  onCaptionStyleChange,
   onSave,
   onApply,
   onClose
@@ -50,6 +54,8 @@ export function AutoCaptions({
   hasClips: boolean
   existingCount: number
   dirty: boolean
+  captionStyle: CaptionStyle
+  onCaptionStyleChange: (style: CaptionStyle) => void
   onSave: () => Promise<boolean>
   onApply: (captions: VideoCaption[]) => void
   onClose: () => void
@@ -169,6 +175,8 @@ export function AutoCaptions({
           </SelectContent>
         </Select>
       </div>
+
+      <CaptionStyleControl value={captionStyle} onChange={onCaptionStyleChange} disabled={running} />
 
       {existingCount > 0 ? (
         <p className="text-xs text-muted-foreground">

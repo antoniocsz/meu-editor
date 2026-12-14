@@ -2,7 +2,15 @@
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import { Pause, Play } from 'lucide-react'
-import type { VideoCaption, VideoClip, VideoOverlay } from '@saas/contracts'
+import {
+  activeWordIndex,
+  captionWords,
+  DEFAULT_CAPTION_STYLE,
+  type CaptionStyle,
+  type VideoCaption,
+  type VideoClip,
+  type VideoOverlay
+} from '@saas/contracts'
 import { Button } from '@/components/ui/button'
 
 /** Controle do player para a linha do tempo (clique na régua, "usar tempo atual"). */
@@ -32,6 +40,7 @@ export function PreviewPlayer({
   clips,
   captions,
   overlays,
+  captionStyle = DEFAULT_CAPTION_STYLE,
   audioAssetId,
   audioVolume,
   width,
@@ -43,6 +52,7 @@ export function PreviewPlayer({
   clips: VideoClip[]
   captions: VideoCaption[]
   overlays: VideoOverlay[]
+  captionStyle?: CaptionStyle
   audioAssetId: string | null
   audioVolume: number
   width: number
@@ -76,9 +86,14 @@ export function PreviewPlayer({
     onTimeChangeRef.current = onTimeChange
   })
 
+  // Durante a reprodução o tempo anda a cada quadro (destaque palavra a palavra); a página só é
+  // avisada a cada 0,1 s para não redesenhar a linha do tempo inteira em todo quadro.
+  const lastEmitted = useRef(-1)
   useEffect(() => {
+    if (playing && Math.abs(time - lastEmitted.current) < 0.1) return
+    lastEmitted.current = time
     onTimeChangeRef.current?.(time)
-  }, [time])
+  }, [time, playing])
 
   useEffect(() => {
     setIndex(0)
@@ -185,6 +200,22 @@ export function PreviewPlayer({
     }
   }
 
+  const onTimeRef = useRef(onTime)
+  useEffect(() => {
+    onTimeRef.current = onTime
+  })
+  // `timeupdate` dispara ~4 vezes por segundo: pouco para destacar palavra a palavra.
+  useEffect(() => {
+    if (!playing) return
+    let frame = 0
+    const tick = () => {
+      onTimeRef.current()
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [playing])
+
   const activeCaption = captions.find((caption) => time >= caption.start && time <= caption.end)
   const activeOverlay = overlays.find((overlay) => time >= overlay.start && time <= overlay.end)
 
@@ -192,7 +223,7 @@ export function PreviewPlayer({
     <div className="space-y-3">
       {/* Altura limitada à tela: um 9:16 na largura toda passava de 1.500px e escondia os controles. */}
       <div
-        className="relative mx-auto overflow-hidden rounded-md border bg-black"
+        className="@container relative mx-auto overflow-hidden rounded-md border bg-black"
         style={{ width: `min(100%, calc(${maxHeight} * ${width} / ${height}))` }}
       >
         {clip ? (
@@ -231,11 +262,7 @@ export function PreviewPlayer({
         ) : null}
 
         {activeCaption ? (
-          <div className="pointer-events-none absolute inset-x-3 bottom-4 flex justify-center">
-            <span className="rounded bg-black/70 px-3 py-1 text-center text-sm text-white">
-              {activeCaption.text}
-            </span>
-          </div>
+          <CaptionView caption={activeCaption} style={captionStyle} time={time} width={width} height={height} />
         ) : null}
       </div>
 
@@ -261,6 +288,58 @@ export function PreviewPlayer({
           <kbd className="font-mono">Espaço</kbd> reproduz · <kbd className="font-mono">J K L</kbd> navegam
         </span>
       </div>
+    </div>
+  )
+}
+
+/**
+ * Legenda no player, no mesmo estilo do render. Os tamanhos seguem as proporções do ASS
+ * (`CAPTION_LAYOUT` no render): fração do lado menor do quadro, em `cqw` do contêiner.
+ */
+function CaptionView({
+  caption,
+  style,
+  time,
+  width,
+  height
+}: {
+  caption: VideoCaption
+  style: CaptionStyle
+  time: number
+  width: number
+  height: number
+}) {
+  if (style.preset === 'box') {
+    return (
+      <div className="pointer-events-none absolute inset-x-3 bottom-4 flex justify-center">
+        <span className="rounded bg-black/70 px-3 py-1 text-center text-sm text-white">{caption.text}</span>
+      </div>
+    )
+  }
+  const words = captionWords(caption)
+  const active = activeWordIndex(words, time)
+  // Lado menor em relação à largura: 1 em vídeo vertical/quadrado, altura/largura no horizontal.
+  const shortSide = Math.min(1, height / width)
+  const size = (style.preset === 'word' ? 11 : 6.8) * shortSide
+  const outline = '0 0 0.08em #000, 0.04em 0.04em 0 #000, -0.04em -0.04em 0 #000, 0.04em -0.04em 0 #000, -0.04em 0.04em 0 #000'
+
+  return (
+    <div
+      className="pointer-events-none absolute inset-x-[7%] flex justify-center text-center font-sans font-extrabold leading-tight text-white"
+      style={{ bottom: '12%', fontSize: `${size}cqw`, textShadow: outline }}
+    >
+      {style.preset === 'word' ? (
+        <span style={{ color: style.color }}>{words[Math.max(0, active)]?.text}</span>
+      ) : (
+        <span>
+          {words.map((word, index) => (
+            <span key={index} style={index === active ? { color: style.color } : undefined}>
+              {index > 0 ? ' ' : ''}
+              {word.text}
+            </span>
+          ))}
+        </span>
+      )}
     </div>
   )
 }
