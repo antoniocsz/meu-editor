@@ -105,6 +105,8 @@ export function TimelineTracks({
   overlays,
   audioName,
   audioVolume,
+  beats = [],
+  bpm = null,
   time,
   selection,
   onSelect,
@@ -115,6 +117,9 @@ export function TimelineTracks({
   overlays: VideoOverlay[]
   audioName: string | null
   audioVolume: number
+  /** Batidas da trilha (segundos); a trilha toca a partir do 0 do vídeo. */
+  beats?: number[]
+  bpm?: number | null
   time: number
   selection: TimelineSelection | null
   onSelect: (selection: TimelineSelection) => void
@@ -127,6 +132,7 @@ export function TimelineTracks({
     ...overlays.map((overlay) => overlay.end),
     5
   )
+  const visibleBeats = beats.filter((beat) => beat <= duration)
   const step = tickStep(duration)
   const ticks = Array.from({ length: Math.floor(duration / step) + 1 }, (_, i) => i * step)
 
@@ -155,6 +161,13 @@ export function TimelineTracks({
       <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2" aria-hidden="true">
         <span />
         <div data-time-area className="relative h-5 cursor-pointer">
+          {visibleBeats.map((beat) => (
+            <span
+              key={beat}
+              className="absolute bottom-0 h-1.5 w-px bg-success/70"
+              style={{ left: `${(beat / duration) * 100}%` }}
+            />
+          ))}
           {ticks.map((tick) => (
             <span
               key={tick}
@@ -225,17 +238,31 @@ export function TimelineTracks({
           duration={duration}
           tone={audioName ? 'audio' : 'clip'}
           selected={isSelected('audio')}
-          label={audioName ? `Trilha: ${audioName}, volume ${Math.round(audioVolume * 100)}%` : 'Adicionar trilha de áudio'}
+          label={
+            audioName
+              ? `Trilha: ${audioName}, volume ${Math.round(audioVolume * 100)}%${bpm ? `, ${Math.round(bpm)} BPM` : ''}`
+              : 'Adicionar trilha de áudio'
+          }
           onSelect={() => onSelect({ kind: 'audio' })}
         >
           {audioName ? (
             <>
-              {audioName} · volume {Math.round(audioVolume * 100)}%
+              {audioName} · volume {Math.round(audioVolume * 100)}%{bpm ? ` · ${Math.round(bpm)} BPM` : ''}
             </>
           ) : (
             <span className="text-subtle-foreground">+ Trilha de áudio</span>
           )}
         </Block>
+        {/* Batidas por cima do bloco da trilha, sem bloquear o clique nele. */}
+        <span className="pointer-events-none absolute inset-0 z-20" aria-hidden="true">
+          {visibleBeats.map((beat) => (
+            <span
+              key={beat}
+              className="absolute bottom-[5px] h-2 w-px bg-success"
+              style={{ left: `${(beat / duration) * 100}%` }}
+            />
+          ))}
+        </span>
       </Track>
 
       {/* Cursor de reprodução, alinhado à área de tempo das faixas. */}

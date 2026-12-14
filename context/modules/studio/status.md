@@ -73,6 +73,15 @@
   `apps/desktop/release/Meu-Editor-Setup-<versão>.exe` (~145 MB). Proxy `/api/*` virou route
   handler (`app/api/[...path]/route.ts`, `node:http`, streaming, sem timeout). Testado no app
   empacotado: edição, upload, skills, player com Range e render MP4.
+- Feito: batidas da música (task 68) — `modules/beats/detect.ts` em TypeScript puro: FFmpeg
+  decodifica em float mono 22 050 Hz, fluxo espectral (FFT 1024/hop 512, log) menos média local →
+  envelope; andamento por autocorrelação com preferência suave por 120 BPM; batidas por
+  programação dinâmica (Ellis 2007, tightness 100) e pontas fracas cortadas. `GET
+  /api/assets/:id/beats` com cache em `DATA_DIR/cache/beats/<asset>.json` (versão no arquivo) e
+  uma análise por vez por asset. Web: marcas na régua e na faixa de Áudio, BPM no rótulo, `[`/`]`,
+  "Terminar na batida" (clipe, respeitando a duração do vídeo) e "Começar na batida".
+  Medido: trilha sintética de 104 BPM em MP3 → 103,6 BPM, 48/48 batidas, erro médio 17 ms.
+- Decisão: sem librosa/Python — o algoritmo cabe em ~200 linhas e roda em <1 s para 30 s de áudio.
 - Feito: legenda palavra a palavra (task 67) — `captionStyle` no projeto de vídeo (`box` |
   `highlight` | `word` + cor) e `words` opcional em cada legenda. `captionWords()` em
   `@saas/contracts` dá o tempo de cada palavra para player e render (usa a transcrição; se o texto

@@ -25,6 +25,9 @@ local-first — roda no seu computador, como app desktop (Electron) ou no navega
   cortes da timeline) e cria blocos curtos de legenda, com Desfazer. Dois motores: OpenAI
   (`whisper-1`, precisa da chave) ou no computador (whisper.cpp + modelo `small`, ~190 MB
   baixados uma vez, a pedido, com hash conferido; o áudio não sai da máquina).
+- **Batidas da música** — ao escolher a trilha, o app acha o andamento (BPM) e as batidas e
+  mostra marcas na linha do tempo; `[` e `]` levam o player à batida anterior/seguinte,
+  "Terminar na batida" ajusta o corte do clipe e "Começar na batida" alinha legendas e destaques.
 - **Estilo das legendas** — Caixa (frase sobre fundo escuro), Destaque (a palavra falada
   colorida, estilo Reels) ou Palavra (uma palavra por vez, grande), com cor do destaque. O player
   mostra o mesmo estilo do MP4; legendas digitadas também ganham destaque (tempo distribuído pelo

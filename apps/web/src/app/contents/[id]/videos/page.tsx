@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { DEFAULT_CAPTION_STYLE } from '@saas/contracts'
 import type {
   Asset,
+  BeatAnalysis,
   RenderFormat,
   RenderJob,
   VideoCaption,
@@ -19,6 +20,7 @@ import {
   Captions,
   Check,
   Clock,
+  Music,
   Film,
   Loader2,
   MousePointerClick,
@@ -43,6 +45,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useSaveShortcut, useUnsavedChangesGuard } from '@/lib/use-unsaved-changes'
 import { cn } from '@/lib/utils'
 import { plural } from '@/lib/format'
+import { nearestBeat, stepBeat } from '@/lib/beats'
 
 const EMPTY: VideoProject = {
   contentId: '',
@@ -116,6 +119,8 @@ export default function VideoPage() {
   const [time, setTime] = useState(0)
   const [selection, setSelection] = useState<TimelineSelection | null>(null)
   const [captionsOpen, setCaptionsOpen] = useState(false)
+  const [beats, setBeats] = useState<BeatAnalysis | null>(null)
+  const [beatsError, setBeatsError] = useState<string | null>(null)
   const playerRef = useRef<PreviewControls>(null)
   const { toast } = useToast()
 
@@ -159,6 +164,49 @@ export default function VideoPage() {
   useEffect(() => {
     load().catch((err) => setError(errorMessage(err)))
   }, [load])
+
+  // Batidas da trilha: analisadas uma vez por arquivo (a API guarda em cache).
+  useEffect(() => {
+    const audioId = project.audioAssetId
+    setBeats(null)
+    setBeatsError(null)
+    if (!audioId) return
+    let alive = true
+    api
+      .get<BeatAnalysis>(`/api/assets/${audioId}/beats`, { timeoutMs: 120_000 })
+      .then((analysis) => {
+        if (alive) setBeats(analysis)
+      })
+      .catch((err) => {
+        if (alive) setBeatsError(errorMessage(err))
+      })
+    return () => {
+      alive = false
+    }
+  }, [project.audioAssetId])
+
+  const beatTimes = beats?.beats ?? []
+
+  // [ e ] levam o player à batida anterior/seguinte.
+  const beatNavRef = useRef({ beatTimes, time })
+  useEffect(() => {
+    beatNavRef.current = { beatTimes, time }
+  })
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '[' && event.key !== ']') return
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+      const target = event.target
+      if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]')) return
+      const { beatTimes: list, time: now } = beatNavRef.current
+      const next = stepBeat(list, now, event.key === ']' ? 1 : -1)
+      if (next === null) return
+      event.preventDefault()
+      playerRef.current?.seek(next)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   const set = (patch: Partial<VideoProject>) => setProject((current) => ({ ...current, ...patch }))
 
@@ -396,6 +444,7 @@ export default function VideoPage() {
                 onMoveClip={moveClip}
                 onUpdateCaption={updateCaption}
                 onUpdateOverlay={updateOverlay}
+                beats={beatTimes}
                 onSet={set}
                 onClear={() => setSelection(null)}
               />
@@ -440,6 +489,8 @@ export default function VideoPage() {
             overlays={project.overlays}
             audioName={audioName}
             audioVolume={project.audioVolume}
+            beats={beatTimes}
+            bpm={beats?.bpm ?? null}
             time={time}
             selection={selection}
             onSelect={setSelection}
@@ -448,7 +499,22 @@ export default function VideoPage() {
           <p className="mt-3 text-xs text-subtle-foreground">
             Clique num bloco para editar · clique na régua para levar o player ao tempo ·
             &nbsp;“+ Legenda” e “+ Destaque” começam no tempo atual ({formatTime(time)})
+            {beatTimes.length > 0 ? (
+              <>
+                {' '}· <kbd className="font-mono">[</kbd> <kbd className="font-mono">]</kbd> vão à batida
+                anterior/seguinte
+              </>
+            ) : null}
           </p>
+          {project.audioAssetId && !beats && !beatsError ? (
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-subtle-foreground" aria-live="polite">
+              <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+              Procurando as batidas da trilha…
+            </p>
+          ) : null}
+          {beatsError ? (
+            <p className="mt-1 text-xs text-muted-foreground">Não deu para achar as batidas da trilha: {beatsError}</p>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -521,6 +587,7 @@ function Inspector({
   onMoveClip,
   onUpdateCaption,
   onUpdateOverlay,
+  beats,
   onSet,
   onClear
 }: {
@@ -536,6 +603,7 @@ function Inspector({
   onMoveClip: (index: number, direction: -1 | 1) => void
   onUpdateCaption: (id: string, patch: Partial<VideoCaption>) => void
   onUpdateOverlay: (id: string, patch: Partial<VideoOverlay>) => void
+  beats: number[]
   onSet: (patch: Partial<VideoProject>) => void
   onClear: () => void
 }) {
@@ -583,6 +651,17 @@ function Inspector({
     const clip = project.clips[index]
     if (clip) {
       const maxEnd = videos.find((video) => video.id === clip.assetId)?.durationSeconds ?? undefined
+      // Onde o clipe começa e termina na timeline (clipes tocam em sequência).
+      const clipStart = project.clips
+        .slice(0, index)
+        .reduce((sum, item) => sum + Math.max(0, item.trimEnd - item.trimStart), 0)
+      const clipEnd = clipStart + Math.max(0, clip.trimEnd - clip.trimStart)
+      const endBeat = nearestBeat(
+        beats,
+        clipEnd,
+        (beat) =>
+          beat > clipStart + 0.2 && (maxEnd === undefined || clip.trimStart + (beat - clipStart) <= maxEnd + 0.01)
+      )
       return (
         <InspectorSection
           title="Clipe selecionado"
@@ -611,6 +690,20 @@ function Inspector({
             </div>
           </div>
           <RangeWarning start={clip.trimStart} end={clip.trimEnd} />
+          {endBeat !== null ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="w-full"
+              disabled={Math.abs(endBeat - clipEnd) < 0.01}
+              onClick={() =>
+                onUpdateClip(clip.id, { trimEnd: Math.round((clip.trimStart + endBeat - clipStart) * 1000) / 1000 })
+              }
+            >
+              <Music aria-hidden="true" />
+              Terminar na batida ({formatTime(endBeat)})
+            </Button>
+          ) : null}
           <div className="space-y-1">
             <FieldLabel htmlFor="clip-volume" hint="0 = mudo, 1 = volume original, 2 = dobro.">Volume</FieldLabel>
             <NumberInput
@@ -657,6 +750,7 @@ function Inspector({
       const update = (patch: Partial<VideoOverlay>) =>
         isCaption ? onUpdateCaption(item.id, patch) : onUpdateOverlay(item.id, patch)
       const noun = isCaption ? 'legenda' : 'destaque'
+      const startBeat = nearestBeat(beats, item.start)
       return (
         <InspectorSection
           title={isCaption ? 'Legenda selecionada' : 'Destaque selecionado'}
@@ -695,6 +789,21 @@ function Inspector({
             <Clock aria-hidden="true" />
             Começar no tempo atual ({formatTime(time)})
           </Button>
+          {startBeat !== null ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="w-full"
+              disabled={Math.abs(startBeat - item.start) < 0.01}
+              onClick={() => {
+                const start = Math.round(startBeat * 1000) / 1000
+                update({ start, end: Math.round((start + Math.max(0.5, item.end - item.start)) * 1000) / 1000 })
+              }}
+            >
+              <Music aria-hidden="true" />
+              Começar na batida ({formatTime(startBeat)})
+            </Button>
+          ) : null}
           {isCaption ? (
             <div className="border-t pt-3">
               <CaptionStyleControl
