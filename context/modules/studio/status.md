@@ -73,6 +73,15 @@
   `apps/desktop/release/Meu-Editor-Setup-<versão>.exe` (~145 MB). Proxy `/api/*` virou route
   handler (`app/api/[...path]/route.ts`, `node:http`, streaming, sem timeout). Testado no app
   empacotado: edição, upload, skills, player com Range e render MP4.
+- Feito: mídia livre do Openverse (task 70) — `modules/openverse/{client,routes}.ts`:
+  `GET /api/openverse/search` (images|audio, `mature=false`, `license_type=commercial,modification`
+  por padrão), `GET /api/openverse/:kind/:id/thumb` (proxy; URL montada pelo id) e `POST
+  /api/openverse/import { kind, id }` — o endereço do arquivo vem do detalhe no Openverse, nunca do
+  cliente; download só http/https, sem hosts locais/privados (checado a cada redirecionamento, até
+  5), 50 MB, 60 s; tipo validado pelos bytes (`ALLOWED_MIMES`). Crédito em `assets.credit_json`
+  (migração v4) → `Asset.credit`; Biblioteca mostra autor/licença com "Copiar crédito"; o pacote do
+  render traz `credits` dos arquivos usados. Limite conhecido: o bloqueio de rede privada olha o
+  nome/IP do endereço, não o IP resolvido por DNS.
 - Feito: animação dos destaques (task 69) — `overlay.animation` opcional (`none` | `fade` |
   `rise` | `pop`; sem o campo = seco, como antes). `packages/contracts/src/overlay-motion.ts` tem as
   curvas uma vez: `overlayMotionExpr` gera expressões do FFmpeg (`alpha`, `y`, `fontsize` por quadro

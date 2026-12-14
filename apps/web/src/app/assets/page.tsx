@@ -1,8 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Search } from 'lucide-react'
-import type { Asset, ImageGenerateResult, ImageProviderInfo } from '@saas/contracts'
+import { Copy, ExternalLink, Search } from 'lucide-react'
+import { licenseLabel, type Asset, type ImageGenerateResult, type ImageProviderInfo } from '@saas/contracts'
+import { OpenverseSearch } from '@/components/assets/openverse-search'
+import { useToast } from '@/components/toast'
 import { api, errorMessage } from '@/lib/api'
 import { fileTypeLabel, plural } from '@/lib/format'
 import { Segmented } from '@/components/segmented'
@@ -41,7 +43,7 @@ function normalize(text: string) {
 
 function humanDuration(seconds: number | null) {
   if (!seconds) return null
-  return seconds >= 60 ? `${Math.floor(seconds / 60)}m${Math.round(seconds % 60)}s` : `${seconds}s`
+  return seconds >= 60 ? `${Math.floor(seconds / 60)}m${Math.round(seconds % 60)}s` : `${Math.round(seconds)}s`
 }
 
 function humanDimensions(width: number | null, height: number | null) {
@@ -70,6 +72,7 @@ export default function AssetsPage() {
   const [generating, setGenerating] = useState(false)
   const [loading, setLoading] = useState(true)
   const { remove: removeLater, isPending } = useUndoableDelete()
+  const { toast } = useToast()
   const visible = assets.filter((asset) => !isPending(asset.id))
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState<KindFilter>('all')
@@ -171,7 +174,7 @@ export default function AssetsPage() {
         <div className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Biblioteca</h1>
           <p className="max-w-xl text-sm text-muted-foreground">
-            Imagens, vídeos, áudios e documentos locais usados nos conteúdos.
+            Imagens, vídeos, áudios e documentos locais usados nos conteúdos, e mídia livre do Openverse.
           </p>
         </div>
         <Badge variant="secondary">{plural(visible.length, 'arquivo', 'arquivos')}</Badge>
@@ -245,6 +248,8 @@ export default function AssetsPage() {
           </form>
         </CardContent>
       </Card>
+
+      <OpenverseSearch onImported={load} />
 
       <Card>
         <CardHeader>
@@ -394,6 +399,54 @@ export default function AssetsPage() {
                   </Badge>
                 ))}
               </div>
+              {asset.credit ? (
+                <div className="space-y-1.5 rounded-md border bg-muted/40 p-2 text-xs">
+                  <p className="text-muted-foreground">
+                    Por <span className="font-medium text-foreground">{asset.credit.creator ?? 'autor desconhecido'}</span>
+                    {' · '}
+                    {asset.credit.licenseUrl ? (
+                      <a
+                        href={asset.credit.licenseUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="underline-offset-4 hover:underline"
+                      >
+                        {licenseLabel(asset.credit.license, asset.credit.licenseVersion)}
+                      </a>
+                    ) : (
+                      licenseLabel(asset.credit.license, asset.credit.licenseVersion)
+                    )}
+                    {asset.credit.provider ? ` · ${asset.credit.provider}` : ''}
+                  </p>
+                  <div className="flex flex-wrap gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        const text = asset.credit?.attribution ?? ''
+                        navigator.clipboard
+                          .writeText(text)
+                          .then(() => toast({ tone: 'success', message: 'Crédito copiado. Cole na descrição do vídeo.' }))
+                          .catch(() => toast({ tone: 'error', message: 'Não foi possível copiar o crédito.' }))
+                      }}
+                    >
+                      <Copy aria-hidden="true" />
+                      Copiar crédito
+                    </Button>
+                    {asset.credit.landingUrl ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        nativeButton={false}
+                        render={<a href={asset.credit.landingUrl} target="_blank" rel="noreferrer" />}
+                      >
+                        <ExternalLink aria-hidden="true" />
+                        Original
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
               <Button
                 variant="ghost"
                 size="sm"

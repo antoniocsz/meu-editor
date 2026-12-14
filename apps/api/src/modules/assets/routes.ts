@@ -25,7 +25,7 @@ import {
   updateAsset
 } from './repository'
 
-const ALLOWED_MIMES = new Set([
+export const ALLOWED_MIMES = new Set([
   'image/png',
   'image/jpeg',
   'image/webp',

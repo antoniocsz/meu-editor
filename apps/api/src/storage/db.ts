@@ -242,6 +242,11 @@ const ASSET_COST = `
     ALTER TABLE assets ADD COLUMN cost_usd REAL;
 `
 
+/** Autoria e licença de arquivos de terceiros (Openverse), em JSON; nula nos arquivos próprios. */
+const ASSET_CREDIT = `
+    ALTER TABLE assets ADD COLUMN credit_json TEXT;
+`
+
 /** Versões aplicadas em ordem; `IF NOT EXISTS` torna v1 segura em bancos antigos. */
 export const MIGRATIONS: Migration[] = [
   {
@@ -258,6 +263,11 @@ export const MIGRATIONS: Migration[] = [
     version: 3,
     name: 'asset-cost',
     up: (db) => db.exec(ASSET_COST)
+  },
+  {
+    version: 4,
+    name: 'asset-credit',
+    up: (db) => db.exec(ASSET_CREDIT)
   }
 ]
 

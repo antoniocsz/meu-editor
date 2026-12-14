@@ -1,3 +1,4 @@
+import type { AssetCredit } from './openverse'
 import { Type, type Static } from '@sinclair/typebox'
 
 export const ASSET_KINDS = ['image', 'video', 'audio', 'thumbnail', 'document'] as const
@@ -16,6 +17,8 @@ export interface Asset {
   durationSeconds: number | null
   /** Custo da geração no provider, em USD; `null` quando o provider não informa. */
   costUsd: number | null
+  /** Autoria e licença (arquivos importados do Openverse); ausente nos arquivos próprios. */
+  credit?: AssetCredit | null
   tags: string[]
   createdAt: string
   updatedAt: string

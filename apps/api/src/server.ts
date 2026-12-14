@@ -16,6 +16,7 @@ import { registerRenderRoutes } from './modules/render/routes'
 import { registerProviderRoutes } from './modules/providers/routes'
 import { registerTranscriptionRoutes, type TranscriptionDeps } from './modules/transcription/routes'
 import { registerBeatRoutes, type BeatDeps } from './modules/beats/routes'
+import { registerOpenverseRoutes, type OpenverseDeps } from './modules/openverse/routes'
 
 export interface BuildAppOptions {
   db?: Db
@@ -24,6 +25,8 @@ export interface BuildAppOptions {
   transcription?: TranscriptionDeps
   /** Decodificação de áudio trocável nos testes de batidas. */
   beats?: BeatDeps
+  /** Acesso à internet trocável nos testes do Openverse. */
+  openverse?: OpenverseDeps
 }
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
@@ -160,6 +163,7 @@ export function buildApp(options: BuildAppOptions = {}) {
   registerProviderRoutes(app, db)
   registerTranscriptionRoutes(app, db, options.transcription)
   registerBeatRoutes(app, db, options.beats)
+  registerOpenverseRoutes(app, db, options.openverse)
 
   if (!options.db) {
     app.addHook('onClose', async () => {

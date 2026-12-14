@@ -14,7 +14,7 @@ import {
 } from '@saas/contracts'
 import type { Db } from '../../storage'
 import { assetFilePath, dataRoot } from '../../storage'
-import { getAssetFile } from '../assets/repository'
+import { getAsset, getAssetFile } from '../assets/repository'
 import { getVideoProject, validateVideoProject } from '../video/repository'
 import { updateRenderJob } from './repository'
 import { buildCaptionsAss } from './captions-ass'
@@ -226,6 +226,19 @@ export function exportDirFor(contentId: string) {
   return path.join(dataRoot(), 'exports', contentId)
 }
 
+/** Créditos (autoria e licença) dos arquivos de terceiros usados no vídeo, sem repetir. */
+export function projectCredits(db: Db, project: VideoProject) {
+  const ids = [...new Set([...project.clips.map((clip) => clip.assetId), project.audioAssetId ?? ''])].filter(Boolean)
+  return ids.flatMap((id) => {
+    try {
+      const credit = getAsset(db, id).credit
+      return credit ? [credit] : []
+    } catch {
+      return []
+    }
+  })
+}
+
 export function exportPackage(db: Db, contentId: string, format: RenderFormat, project: VideoProject) {
   return {
     contentId,
@@ -235,6 +248,7 @@ export function exportPackage(db: Db, contentId: string, format: RenderFormat, p
     captions: project.captions,
     overlays: project.overlays,
     audioAssetId: project.audioAssetId,
+    credits: projectCredits(db, project),
     platforms: ['tiktok', 'reels', 'shorts', 'youtube', 'instagram']
   }
 }

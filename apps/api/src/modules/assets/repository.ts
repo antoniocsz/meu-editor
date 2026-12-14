@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { NotFoundError } from '@saas/contracts'
-import type { Asset, AssetKind, AssetPatch } from '@saas/contracts'
+import type { Asset, AssetCredit, AssetKind, AssetPatch } from '@saas/contracts'
 import type { Db } from '../../storage'
 
 const now = () => new Date().toISOString()
@@ -9,6 +9,15 @@ const parseTags = (value: string | null) => {
     return JSON.parse(value ?? '[]') as string[]
   } catch {
     return []
+  }
+}
+
+const parseCredit = (value: string | null): AssetCredit | null => {
+  if (!value) return null
+  try {
+    return JSON.parse(value) as AssetCredit
+  } catch {
+    return null
   }
 }
 
@@ -23,6 +32,7 @@ type AssetRow = {
   height: number | null
   duration_seconds: number | null
   cost_usd: number | null
+  credit_json?: string | null
   tags_json: string
   file_name: string
   created_at: string
@@ -40,6 +50,7 @@ const assetFrom = (row: AssetRow): Asset => ({
   height: row.height,
   durationSeconds: row.duration_seconds,
   costUsd: row.cost_usd,
+  credit: parseCredit(row.credit_json ?? null),
   tags: parseTags(row.tags_json),
   createdAt: row.created_at,
   updatedAt: row.updated_at
@@ -112,6 +123,7 @@ export function createAsset(
     height?: number | null
     durationSeconds?: number | null
     costUsd?: number | null
+    credit?: AssetCredit | null
     tags?: string[]
     fileName: string
   }
@@ -120,8 +132,8 @@ export function createAsset(
   const id = randomUUID()
   const at = now()
   db.prepare(
-    `INSERT INTO assets (id, content_id, name, kind, mime, size, width, height, duration_seconds, cost_usd, tags_json, file_name, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    `INSERT INTO assets (id, content_id, name, kind, mime, size, width, height, duration_seconds, cost_usd, credit_json, tags_json, file_name, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
   ).run(
     id,
     input.contentId ?? null,
@@ -133,6 +145,7 @@ export function createAsset(
     input.height ?? null,
     input.durationSeconds ?? null,
     input.costUsd ?? null,
+    input.credit ? JSON.stringify(input.credit) : null,
     JSON.stringify(input.tags ?? []),
     input.fileName,
     at,

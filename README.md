@@ -25,6 +25,9 @@ local-first — roda no seu computador, como app desktop (Electron) ou no navega
   cortes da timeline) e cria blocos curtos de legenda, com Desfazer. Dois motores: OpenAI
   (`whisper-1`, precisa da chave) ou no computador (whisper.cpp + modelo `small`, ~190 MB
   baixados uma vez, a pedido, com hash conferido; o áudio não sai da máquina).
+- **Mídia livre (Openverse)** — na Biblioteca, busque imagens e músicas com licença aberta
+  (por padrão, só as que permitem uso comercial e modificação) e importe com um clique. Autor e
+  licença ficam guardados no arquivo, com "Copiar crédito" para a descrição do vídeo.
 - **Animação dos destaques** — cada destaque pode entrar e sair com Surgir, Subir ou Pop
   (curvas suaves, entrada ~0,3 s e saída ~0,2 s), igual na prévia e no MP4.
 - **Batidas da música** — ao escolher a trilha, o app acha o andamento (BPM) e as batidas e
