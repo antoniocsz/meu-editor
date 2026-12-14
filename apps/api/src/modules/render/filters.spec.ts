@@ -117,4 +117,33 @@ describe('buildFilter', () => {
     expect(removeTemporaryFiles(exportDir, 'job-ass')).toBeGreaterThanOrEqual(1)
     expect(fs.readdirSync(exportDir).filter((name) => name.startsWith('cap-job-ass'))).toEqual([])
   })
+
+  it('destaque sem animação sai igual ao de antes; animado ganha alpha, y e tamanho por quadro', () => {
+    const plain = buildFilter(
+      project({ overlays: [{ id: 'o1', text: 'Oi', start: 1, end: 3, position: 'top' }] }),
+      1080,
+      1920,
+      exportDir,
+      'job-ov1'
+    ).filter
+    expect(plain).toContain('fontsize=56:fontcolor=white')
+    expect(plain).toContain("boxborderw=12:x=(w-text_w)/2:y='80':enable='between(t,1,3)'")
+    expect(plain).not.toContain('alpha=')
+
+    const animated = buildFilter(
+      project({
+        overlays: [
+          { id: 'o2', text: 'Sobe', start: 1, end: 3, position: 'bottom', animation: 'rise' },
+          { id: 'o3', text: 'Pop', start: 4, end: 6, position: 'center', animation: 'pop' }
+        ]
+      }),
+      1080,
+      1920,
+      exportDir,
+      'job-ov2'
+    ).filter
+    expect(animated).toMatch(/y='h-th-80\+h\*0\.04\*\(1-\(1-pow\(1-clip\(\(t-1\)\/0\.3,0,1\),3\)\)\)'/)
+    expect(animated).toMatch(/fontsize='56\*\(0\.8\+0\.2\*/)
+    expect(animated.match(/alpha='/g)).toHaveLength(2)
+  })
 })

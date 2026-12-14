@@ -73,6 +73,15 @@
   `apps/desktop/release/Meu-Editor-Setup-<versão>.exe` (~145 MB). Proxy `/api/*` virou route
   handler (`app/api/[...path]/route.ts`, `node:http`, streaming, sem timeout). Testado no app
   empacotado: edição, upload, skills, player com Range e render MP4.
+- Feito: animação dos destaques (task 69) — `overlay.animation` opcional (`none` | `fade` |
+  `rise` | `pop`; sem o campo = seco, como antes). `packages/contracts/src/overlay-motion.ts` tem as
+  curvas uma vez: `overlayMotionExpr` gera expressões do FFmpeg (`alpha`, `y`, `fontsize` por quadro
+  no `drawtext`) e `overlayMotionAt` faz a mesma conta no player; `overlay-motion.spec.ts` confere
+  que batem. Entrada ease-out 0,3 s, saída ease-in 0,2 s (até 40%/30% da duração), Subir = 4% da
+  altura, Pop = 80% → back-out. `OVERLAY_LAYOUT` deixa a geometria proporcional ao quadro (em
+  1080×1920 sai idêntica ao render antigo: 56 px, margem 80, caixa 12) e o player agora mostra o
+  destaque no tamanho real do MP4. Inspetor: escolha da animação com prévia (`playRange`) e
+  "Ver o destaque inteiro"; destaques novos entram com Subir.
 - Feito: batidas da música (task 68) — `modules/beats/detect.ts` em TypeScript puro: FFmpeg
   decodifica em float mono 22 050 Hz, fluxo espectral (FFT 1024/hop 512, log) menos média local →
   envelope; andamento por autocorrelação com preferência suave por 120 BPM; batidas por

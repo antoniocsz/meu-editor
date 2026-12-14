@@ -6,6 +6,8 @@ import {
   activeWordIndex,
   captionWords,
   DEFAULT_CAPTION_STYLE,
+  OVERLAY_LAYOUT,
+  overlayMotionAt,
   type CaptionStyle,
   type VideoCaption,
   type VideoClip,
@@ -16,6 +18,8 @@ import { Button } from '@/components/ui/button'
 /** Controle do player para a linha do tempo (clique na régua, "usar tempo atual"). */
 export type PreviewControls = {
   seek: (time: number) => void
+  /** Toca de `from` a `to` e para (rever a animação de um destaque, por exemplo). */
+  playRange: (from: number, to: number) => void
 }
 
 /** 72.4 → "01:12.4": minutos com dois dígitos e décimos, em fonte mono. */
@@ -155,13 +159,22 @@ export function PreviewPlayer({
     }
   }
 
+  const stopAt = useRef<number | null>(null)
+  const playRange = (from: number, to: number) => {
+    if (clips.length === 0) return
+    seek(from)
+    stopAt.current = Math.min(to, total)
+    setPlaying(true)
+  }
+
   const toggle = () => {
     if (clips.length === 0) return
+    stopAt.current = null
     if (!playing && time >= total - 0.05) seek(0)
     setPlaying((value) => !value)
   }
 
-  useImperativeHandle(controls, () => ({ seek }))
+  useImperativeHandle(controls, () => ({ seek, playRange }))
 
   // Espaço reproduz/pausa; J e L voltam/avançam 1 s; K reproduz/pausa.
   const shortcutRef = useRef({ toggle, seek, time })
@@ -190,7 +203,13 @@ export function PreviewPlayer({
     const video = videoRef.current
     if (!video || !clip) return
     const local = video.currentTime
-    setTime((starts[index] ?? 0) + Math.max(0, local - clip.trimStart))
+    const now = (starts[index] ?? 0) + Math.max(0, local - clip.trimStart)
+    setTime(now)
+    if (stopAt.current !== null && now >= stopAt.current) {
+      stopAt.current = null
+      setPlaying(false)
+      return
+    }
     if (local >= clip.trimEnd) {
       if (index < clips.length - 1) setIndex(index + 1)
       else {
@@ -248,17 +267,7 @@ export function PreviewPlayer({
         )}
 
         {activeOverlay ? (
-          <div
-            className={`pointer-events-none absolute left-0 right-0 px-6 text-center text-2xl font-bold text-white drop-shadow ${
-              activeOverlay.position === 'top'
-                ? 'top-6'
-                : activeOverlay.position === 'center'
-                  ? 'top-1/2 -translate-y-1/2'
-                  : 'bottom-6'
-            }`}
-          >
-            {activeOverlay.text}
-          </div>
+          <OverlayView overlay={activeOverlay} time={time} width={width} height={height} />
         ) : null}
 
         {activeCaption ? (
@@ -288,6 +297,54 @@ export function PreviewPlayer({
           <kbd className="font-mono">Espaço</kbd> reproduz · <kbd className="font-mono">J K L</kbd> navegam
         </span>
       </div>
+    </div>
+  )
+}
+
+/**
+ * Destaque no player com a geometria e a animação do render (`OVERLAY_LAYOUT` e as curvas de
+ * `overlayMotionAt`). Medidas em `cqw`: frações da largura do contêiner, que é a do quadro.
+ */
+function OverlayView({
+  overlay,
+  time,
+  width,
+  height
+}: {
+  overlay: VideoOverlay
+  time: number
+  width: number
+  height: number
+}) {
+  const motion = overlayMotionAt(overlay.animation, overlay.start, overlay.end, time)
+  const toCqw = (pixels: number) => `${(pixels / width) * 100}cqw`
+  const size = Math.min(width, height) * OVERLAY_LAYOUT.fontSize
+  const margin = toCqw(height * OVERLAY_LAYOUT.edgeMargin)
+  const anchor =
+    overlay.position === 'top'
+      ? { top: margin, transformOrigin: 'center top' }
+      : overlay.position === 'center'
+        ? { top: '50%', transformOrigin: 'center center' }
+        : { bottom: margin, transformOrigin: 'center bottom' }
+  const centerShift = overlay.position === 'center' ? ' translateY(-50%)' : ''
+
+  return (
+    <div
+      className="pointer-events-none absolute inset-x-[4%] flex justify-center text-center font-sans font-bold text-white"
+      style={{
+        ...anchor,
+        fontSize: toCqw(size),
+        lineHeight: 1.15,
+        opacity: motion.alpha,
+        transform: `translateY(${toCqw(height * motion.offsetY)})${centerShift} scale(${motion.scale})`
+      }}
+    >
+      <span
+        className="bg-black/35"
+        style={{ padding: `${OVERLAY_LAYOUT.boxPadding}em`, boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone' }}
+      >
+        {overlay.text}
+      </span>
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { OVERLAY_ANIMATIONS } from './overlay-motion'
 import { Type, type Static } from '@sinclair/typebox'
 
 export const VideoClipSchema = Type.Object(
@@ -51,7 +52,9 @@ export const VideoOverlaySchema = Type.Object(
     text: Type.String(),
     start: Type.Number({ minimum: 0 }),
     end: Type.Number({ minimum: 0 }),
-    position: Type.Union(OVERLAY_POSITIONS.map((position) => Type.Literal(position)))
+    position: Type.Union(OVERLAY_POSITIONS.map((position) => Type.Literal(position))),
+    /** Entrada e saída animadas (ver `overlay-motion.ts`); sem o campo, aparece e some seco. */
+    animation: Type.Optional(Type.Union(OVERLAY_ANIMATIONS.map((animation) => Type.Literal(animation))))
   },
   { additionalProperties: false }
 )

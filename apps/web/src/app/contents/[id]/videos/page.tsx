@@ -2,7 +2,7 @@
 
 import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { DEFAULT_CAPTION_STYLE } from '@saas/contracts'
+import { DEFAULT_CAPTION_STYLE, NEW_OVERLAY_ANIMATION, type OverlayAnimation } from '@saas/contracts'
 import type {
   Asset,
   BeatAnalysis,
@@ -21,6 +21,7 @@ import {
   Check,
   Clock,
   Music,
+  Sparkles,
   Film,
   Loader2,
   MousePointerClick,
@@ -100,6 +101,13 @@ const POSITION_OPTIONS: { value: VideoOverlay['position']; label: string }[] = [
   { value: 'bottom', label: 'Base' }
 ]
 
+
+const ANIMATION_OPTIONS: { value: OverlayAnimation; label: string }[] = [
+  { value: 'none', label: 'Nenhuma' },
+  { value: 'fade', label: 'Surgir' },
+  { value: 'rise', label: 'Subir' },
+  { value: 'pop', label: 'Pop' }
+]
 
 const round1 = (value: number) => Math.round(value * 10) / 10
 
@@ -240,7 +248,8 @@ export default function VideoPage() {
       text: 'Novo destaque',
       start,
       end: round1(start + NEW_ITEM_SECONDS),
-      position: 'center'
+      position: 'center',
+      animation: NEW_OVERLAY_ANIMATION
     }
     set({ overlays: [...project.overlays, overlay] })
     setSelection({ kind: 'overlay', id: overlay.id })
@@ -445,6 +454,7 @@ export default function VideoPage() {
                 onUpdateCaption={updateCaption}
                 onUpdateOverlay={updateOverlay}
                 beats={beatTimes}
+                onPreview={(from, to) => playerRef.current?.playRange(from, to)}
                 onSet={set}
                 onClear={() => setSelection(null)}
               />
@@ -588,6 +598,7 @@ function Inspector({
   onUpdateCaption,
   onUpdateOverlay,
   beats,
+  onPreview,
   onSet,
   onClear
 }: {
@@ -604,6 +615,7 @@ function Inspector({
   onUpdateCaption: (id: string, patch: Partial<VideoCaption>) => void
   onUpdateOverlay: (id: string, patch: Partial<VideoOverlay>) => void
   beats: number[]
+  onPreview: (from: number, to: number) => void
   onSet: (patch: Partial<VideoProject>) => void
   onClear: () => void
 }) {
@@ -821,6 +833,30 @@ function Inspector({
                 options={POSITION_OPTIONS}
                 onChange={(value) => update({ position: value })}
               />
+            </div>
+          ) : null}
+          {!isCaption && 'position' in item ? (
+            <div className="space-y-1.5">
+              <FieldLabel>Animação</FieldLabel>
+              <Segmented
+                label="Animação de entrada e saída do destaque"
+                value={item.animation ?? 'none'}
+                options={ANIMATION_OPTIONS}
+                onChange={(value) => {
+                  update({ animation: value })
+                  // Mostra a animação escolhida na hora: entrada e um pouco do destaque parado.
+                  if (value !== 'none') onPreview(Math.max(0, item.start - 0.2), Math.min(item.end, item.start + 1.2))
+                }}
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full"
+                onClick={() => onPreview(Math.max(0, item.start - 0.2), item.end + 0.2)}
+              >
+                <Sparkles aria-hidden="true" />
+                Ver o destaque inteiro
+              </Button>
             </div>
           ) : null}
           <RemoveButton

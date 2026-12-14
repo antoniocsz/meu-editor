@@ -3,7 +3,15 @@ import path from 'node:path'
 import { spawn, type ChildProcess } from 'node:child_process'
 import ffmpegPath from 'ffmpeg-static'
 import ffprobeStatic from 'ffprobe-static'
-import { DEFAULT_CAPTION_STYLE, type RenderFormat, type RenderJob, type VideoProject } from '@saas/contracts'
+import {
+  DEFAULT_CAPTION_STYLE,
+  DEFAULT_OVERLAY_ANIMATION,
+  OVERLAY_LAYOUT,
+  overlayMotionExpr,
+  type RenderFormat,
+  type RenderJob,
+  type VideoProject
+} from '@saas/contracts'
 import type { Db } from '../../storage'
 import { assetFilePath, dataRoot } from '../../storage'
 import { getAssetFile } from '../assets/repository'
@@ -120,14 +128,27 @@ export function buildFilter(
     )
   })
 
+  // Destaques: tamanho e margens proporcionais ao quadro (os mesmos do player) e, se animados,
+  // opacidade, posição e tamanho calculados quadro a quadro pelas curvas de `overlay-motion`.
+  const overlaySize = Math.round(Math.min(width, height) * OVERLAY_LAYOUT.fontSize)
+  const overlayMargin = Math.round(height * OVERLAY_LAYOUT.edgeMargin)
+  const overlayPad = Math.round(overlaySize * OVERLAY_LAYOUT.boxPadding)
   project.overlays.forEach((overlay, index) => {
     const file = `ov-${jobId}-${index}.txt`
     fs.writeFileSync(path.join(exportDir, file), overlay.text, 'utf8')
-    const y =
-      overlay.position === 'top' ? '80' : overlay.position === 'center' ? '(h-th)/2' : 'h-th-80'
+    const motion = overlayMotionExpr(overlay.animation ?? DEFAULT_OVERLAY_ANIMATION, overlay.start, overlay.end)
+    const baseY =
+      overlay.position === 'top'
+        ? String(overlayMargin)
+        : overlay.position === 'center'
+          ? '(h-th)/2'
+          : `h-th-${overlayMargin}`
+    const y = motion.offsetY === '0' ? baseY : `${baseY}+h*${motion.offsetY}`
+    const size = motion.scale === '1' ? String(overlaySize) : `'${overlaySize}*${motion.scale}'`
+    const alpha = motion.alpha === '1' ? '' : `alpha='${motion.alpha}':`
     draw.push(
-      `drawtext=textfile=${file}:${font}:fontsize=56:fontcolor=white:expansion=none:` +
-        `box=1:boxcolor=black@0.35:boxborderw=12:x=(w-text_w)/2:y=${y}:` +
+      `drawtext=textfile=${file}:${font}:fontsize=${size}:fontcolor=white:expansion=none:` +
+        `box=1:boxcolor=black@0.35:boxborderw=${overlayPad}:x=(w-text_w)/2:y='${y}':${alpha}` +
         `enable='between(t,${overlay.start},${overlay.end})'`
     )
   })
