@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { AlertTriangle, Check, Info, KeyRound, Loader2 } from 'lucide-react'
-import type { AgentModel, ImageProviderId, ImageProviderInfo } from '@saas/contracts'
+import type { AgentModel, ImageProviderId, ImageProviderInfo, SpeechProviderInfo } from '@saas/contracts'
 import { AGENT_MODELS } from '@saas/contracts'
 import { api, errorMessage } from '@/lib/api'
 import {
@@ -60,7 +60,8 @@ const PROVIDER_NOTE: Record<ImageProviderId, string> = {
 /** Chaves que o app desktop guarda; a ordem é a da tela. */
 const KEY_FIELDS: {
   name: DesktopSecretName
-  provider: ImageProviderId
+  /** Serviço que a chave libera: um de imagem ou a voz clonada (ElevenLabs). */
+  provider: ImageProviderId | 'elevenlabs'
   label: string
   hint: string
   placeholder: string
@@ -78,6 +79,13 @@ const KEY_FIELDS: {
     label: 'OpenRouter',
     hint: 'Crie em openrouter.ai › Keys.',
     placeholder: 'sk-or-…'
+  },
+  {
+    name: 'ELEVENLABS_API_KEY',
+    provider: 'elevenlabs',
+    label: 'ElevenLabs',
+    hint: 'Clona a voz dos avatares e gera as falas. Crie em elevenlabs.io › Developers › API Keys; clonar voz pede o plano Starter ou acima.',
+    placeholder: 'sk_…'
   }
 ]
 
@@ -192,10 +200,13 @@ function KeyRow({
 function DesktopKeys({
   bridge,
   providers,
+  speechAvailable,
   onChanged
 }: {
   bridge: DesktopBridge
   providers: ImageProviderInfo[]
+  /** A voz clonada já funciona (chave vinda do `.env`). */
+  speechAvailable: boolean
   onChanged: () => Promise<void>
 }) {
   const [status, setStatus] = useState<DesktopSecretsStatus | null>(null)
@@ -261,7 +272,9 @@ function DesktopKeys({
                 configured={status.keys[field.name]}
                 fromEnv={
                   !status.keys[field.name] &&
-                  providers.some((provider) => provider.id === field.provider && provider.available)
+                  (field.provider === 'elevenlabs'
+                    ? speechAvailable
+                    : providers.some((provider) => provider.id === field.provider && provider.available))
                 }
                 disabled={busyKey !== null || !status.encryptionAvailable}
                 busy={busyKey === field.name}
@@ -306,6 +319,7 @@ function EnvInstructions() {
 
 export default function SettingsPage() {
   const [providers, setProviders] = useState<ImageProviderInfo[]>([])
+  const [speechAvailable, setSpeechAvailable] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   // A ponte só existe no Electron e só depois da hidratação (o HTML do servidor não a conhece).
@@ -320,6 +334,8 @@ export default function SettingsPage() {
     setLoading(true)
     try {
       setProviders(await api.get<ImageProviderInfo[]>('/api/image-providers'))
+      const speech = await api.get<SpeechProviderInfo[]>('/api/speech/providers').catch(() => [])
+      setSpeechAvailable(speech.some((provider) => provider.available))
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -340,7 +356,7 @@ export default function SettingsPage() {
         </p>
       </header>
 
-      {bridge ? <DesktopKeys bridge={bridge} providers={providers} onChanged={load} /> : <EnvInstructions />}
+      {bridge ? <DesktopKeys bridge={bridge} providers={providers} speechAvailable={speechAvailable} onChanged={load} /> : <EnvInstructions />}
 
       {error ? (
         <div

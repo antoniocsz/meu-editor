@@ -24,6 +24,7 @@ const project = (): VideoProject => ({
   captionStyle: { preset: 'box', color: '#F5B23D' },
   audioAssetId: null,
   audioVolume: 1,
+  narration: { avatarId: null, volume: 1, lines: [] },
   width: 1080,
   height: 1920,
   updatedAt: ''

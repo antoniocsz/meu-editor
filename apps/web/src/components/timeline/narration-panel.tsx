@@ -1,0 +1,480 @@
+'use client'
+
+import Link from 'next/link'
+import { useEffect, useState } from 'react'
+import {
+  NARRATION_GAP_SECONDS,
+  lineEnd,
+  sequenceLines,
+  type Avatar,
+  type Narration,
+  type NarrationLine,
+  type Scene,
+  type Script,
+  type SpeechProviderInfo,
+  type SpeechResult,
+  type VideoCaption
+} from '@saas/contracts'
+import { Captions, ListOrdered, Loader2, Mic, MicVocal, Play, Plus, Sparkles, Trash2, X } from 'lucide-react'
+import { VoiceRecorder } from '@/components/avatars/voice-recorder'
+import { FieldLabel } from '@/components/field-hint'
+import { api, errorMessage } from '@/lib/api'
+import { plural } from '@/lib/format'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+
+const uid = () => Math.random().toString(36).slice(2, 10)
+
+/** Gerar uma fala clona a voz na primeira vez: pode levar alguns minutos. */
+const SPEAK_TIMEOUT_MS = 5 * 60 * 1000
+
+/** Fala longa vira legendas de até ~7 palavras, com o tempo dividido pelo tamanho de cada pedaço. */
+const CAPTION_WORDS = 7
+
+type LineStatus = 'empty' | 'stale' | 'recorded' | 'cloned'
+
+function statusOf(line: NarrationLine): LineStatus {
+  if (!line.assetId) return 'empty'
+  if ((line.spokenText ?? line.text).trim() !== line.text.trim()) return 'stale'
+  return line.source === 'cloned' ? 'cloned' : 'recorded'
+}
+
+const STATUS: Record<LineStatus, { label: string; tone: string }> = {
+  empty: { label: 'Sem áudio', tone: 'bg-muted text-muted-foreground' },
+  stale: { label: 'Texto mudou', tone: 'bg-warning-soft text-warning-foreground' },
+  recorded: { label: 'Sua gravação', tone: 'bg-success-soft text-success-foreground' },
+  cloned: { label: 'Voz clonada', tone: 'bg-info-soft text-info-foreground' }
+}
+
+/** Parágrafos do roteiro; parágrafo longo é quebrado nas frases. */
+export function splitScript(text: string): string[] {
+  return text
+    .split(/\n+/)
+    .map((paragraph) => paragraph.trim())
+    .filter(Boolean)
+    .flatMap((paragraph) => {
+      if (paragraph.length <= 240) return [paragraph]
+      const sentences = paragraph.match(/[^.!?…]+[.!?…]+["”')]*\s*|[^.!?…]+$/g) ?? [paragraph]
+      const chunks: string[] = []
+      for (const sentence of sentences.map((item) => item.trim()).filter(Boolean)) {
+        const last = chunks.at(-1)
+        if (last && last.length + sentence.length < 200) chunks[chunks.length - 1] = `${last} ${sentence}`
+        else chunks.push(sentence)
+      }
+      return chunks
+    })
+}
+
+/** Legendas das falas com áudio, no tempo de cada fala. */
+export function captionsFromLines(lines: NarrationLine[]): VideoCaption[] {
+  return lines.flatMap((line) => {
+    if (!line.assetId || line.duration <= 0 || !line.text.trim()) return []
+    const words = line.text.trim().split(/\s+/)
+    const groups: string[] = []
+    for (let i = 0; i < words.length; i += CAPTION_WORDS) groups.push(words.slice(i, i + CAPTION_WORDS).join(' '))
+    const totalChars = groups.reduce((sum, group) => sum + group.length, 0)
+    let cursor = line.start
+    return groups.map((text) => {
+      const start = cursor
+      cursor += (line.duration * text.length) / totalChars
+      return { id: uid(), text, start: Number(start.toFixed(2)), end: Number(cursor.toFixed(2)) }
+    })
+  })
+}
+
+/**
+ * Painel "Falas": as falas do roteiro com a voz do avatar. Cada fala é gravada no microfone ou
+ * gerada com a voz clonada (ElevenLabs) e entra na faixa "Voz" da linha do tempo.
+ */
+export function NarrationPanel({
+  contentId,
+  narration,
+  onChange,
+  onPlayRange,
+  onApplyCaptions,
+  onClose
+}: {
+  contentId: string
+  narration: Narration
+  /** Recebe uma função: falas geradas em sequência não pisam umas nas outras. */
+  onChange: (update: (current: Narration) => Narration) => void
+  onPlayRange: (from: number, to: number) => void
+  onApplyCaptions: (captions: VideoCaption[]) => void
+  onClose: () => void
+}) {
+  const [avatars, setAvatars] = useState<Avatar[] | null>(null)
+  const [provider, setProvider] = useState<SpeechProviderInfo | null>(null)
+  const [busy, setBusy] = useState<Set<string>>(new Set())
+  const [batch, setBatch] = useState<{ done: number; total: number } | null>(null)
+  const [recordingId, setRecordingId] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [importing, setImporting] = useState(false)
+
+  useEffect(() => {
+    api.get<Avatar[]>('/api/avatars').then(setAvatars).catch((err) => setError(errorMessage(err)))
+    api
+      .get<SpeechProviderInfo[]>('/api/speech/providers')
+      .then((list) => setProvider(list[0] ?? null))
+      .catch(() => setProvider(null))
+  }, [])
+
+  const avatar = avatars?.find((item) => item.id === narration.avatarId) ?? null
+  const canClone = Boolean(provider?.available && avatar && avatar.voiceSamples.length > 0)
+  const cloneBlocker = !avatar
+    ? 'Escolha um avatar para gerar falas com a voz dele.'
+    : avatar.voiceSamples.length === 0
+      ? `Grave a voz de ${avatar.name} em Avatares para gerar falas.`
+      : !provider?.available
+        ? 'Para gerar com a voz clonada, adicione a chave da ElevenLabs em Configurações.'
+        : null
+
+  const lines = narration.lines
+  const pending = lines.filter((line) => line.text.trim() && ['empty', 'stale'].includes(statusOf(line)))
+  const voiced = lines.filter((line) => line.assetId)
+
+  const mark = (id: string, on: boolean) =>
+    setBusy((current) => {
+      const next = new Set(current)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+
+  const updateLine = (id: string, patch: Partial<NarrationLine>) =>
+    onChange((current) => ({
+      ...current,
+      lines: current.lines.map((line) => (line.id === id ? { ...line, ...patch } : line))
+    }))
+
+  /** Áudio novo: fala que não tinha áudio vai para depois da fala anterior com áudio. */
+  const attachAudio = (id: string, result: SpeechResult, text: string, source: 'recorded' | 'cloned') =>
+    onChange((current) => {
+      const index = current.lines.findIndex((line) => line.id === id)
+      const line = current.lines[index]
+      if (!line) return current
+      const previous = current.lines.slice(0, index).filter((item) => item.assetId && item.duration > 0)
+      const after = previous.length > 0 ? Math.max(...previous.map(lineEnd)) + NARRATION_GAP_SECONDS : 0
+      const start = line.assetId ? line.start : Number(after.toFixed(3))
+      const next: NarrationLine = {
+        ...line,
+        assetId: result.assetId,
+        duration: result.durationSeconds,
+        spokenText: text,
+        source,
+        start
+      }
+      return { ...current, lines: current.lines.map((item) => (item.id === id ? next : item)) }
+    })
+
+  const generate = async (line: NarrationLine) => {
+    if (!avatar) return false
+    const text = line.text.trim()
+    if (!text) return false
+    mark(line.id, true)
+    setError(null)
+    try {
+      const result = await api.post<SpeechResult>(`/api/avatars/${avatar.id}/speak`, { text }, { timeoutMs: SPEAK_TIMEOUT_MS })
+      attachAudio(line.id, result, text, 'cloned')
+      return true
+    } catch (err) {
+      setError(errorMessage(err))
+      return false
+    } finally {
+      mark(line.id, false)
+    }
+  }
+
+  const generateAll = async () => {
+    const queue = [...pending]
+    setBatch({ done: 0, total: queue.length })
+    for (const [index, line] of queue.entries()) {
+      if (!(await generate(line))) break
+      setBatch({ done: index + 1, total: queue.length })
+    }
+    setBatch(null)
+  }
+
+  const saveRecording = async (line: NarrationLine, file: File) => {
+    const data = new FormData()
+    data.set('text', line.text)
+    data.set('file', file)
+    setError(null)
+    try {
+      const result = await api.upload<SpeechResult>('/api/speech/recordings', data, { timeoutMs: 120_000 })
+      attachAudio(line.id, result, line.text.trim(), 'recorded')
+      setRecordingId(null)
+      return true
+    } catch (err) {
+      setError(errorMessage(err))
+      return false
+    }
+  }
+
+  const addLine = (text = '') =>
+    onChange((current) => ({
+      ...current,
+      lines: [...current.lines, { id: uid(), text, assetId: null, start: 0, duration: 0 }]
+    }))
+
+  /** Falas das cenas do roteiro; sem cenas com fala, o texto da versão mais nova do roteiro. */
+  const importScript = async () => {
+    setImporting(true)
+    setError(null)
+    try {
+      const scenes = await api.get<Scene[]>(`/api/contents/${contentId}/scenes`)
+      let texts = scenes
+        .slice()
+        .sort((a, b) => a.position - b.position)
+        .map((scene) => scene.dialogue.trim())
+        .filter(Boolean)
+      if (texts.length === 0) {
+        const scripts = await api.get<Script[]>(`/api/contents/${contentId}/scripts`)
+        const latest = scripts.slice().sort((a, b) => b.version - a.version)[0]
+        texts = latest ? splitScript([latest.hook, latest.body, latest.cta].join('\n')) : []
+      }
+      if (texts.length === 0) {
+        setError('O roteiro desta edição ainda não tem falas. Escreva as falas aqui ou no Roteiro.')
+        return
+      }
+      onChange((current) => ({
+        ...current,
+        lines: [...current.lines, ...texts.map((text) => ({ id: uid(), text, assetId: null, start: 0, duration: 0 }))]
+      }))
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  const avatarItems = [
+    { value: '', label: 'Nenhum (só gravar)' },
+    ...(avatars ?? []).map((item) => ({ value: item.id, label: item.name }))
+  ]
+
+  return (
+    <section aria-label="Falas" className="space-y-3">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h2 className="flex items-center gap-2 text-base font-semibold">
+            <MicVocal className="size-4 text-primary" aria-hidden="true" />
+            Falas
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            O texto do roteiro falado com a sua voz: grave cada fala ou gere com a voz clonada do avatar.
+          </p>
+        </div>
+        <Button variant="ghost" size="icon-sm" aria-label="Fechar falas" onClick={onClose}>
+          <X aria-hidden="true" />
+        </Button>
+      </div>
+
+      <div className="space-y-1">
+        <FieldLabel htmlFor="narration-avatar">Avatar</FieldLabel>
+        <Select
+          value={narration.avatarId ?? ''}
+          onValueChange={(value) => onChange((current) => ({ ...current, avatarId: value ? String(value) : null }))}
+          items={avatarItems}
+        >
+          <SelectTrigger id="narration-avatar" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {avatarItems.map((item) => (
+              <SelectItem key={item.value || 'none'} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {avatars && avatars.length === 0 ? (
+          <p className="text-xs text-muted-foreground">
+            Nenhum avatar ainda.{' '}
+            <Link href="/avatares" className="font-medium text-primary underline-offset-4 hover:underline">
+              Criar em Avatares
+            </Link>
+          </p>
+        ) : cloneBlocker ? (
+          <p className="text-xs text-muted-foreground">
+            {cloneBlocker}{' '}
+            {!provider?.available && avatar && avatar.voiceSamples.length > 0 ? (
+              <Link href="/configuracoes" className="font-medium text-primary underline-offset-4 hover:underline">
+                Abrir Configurações
+              </Link>
+            ) : null}
+            {' '}Gravar com o microfone funciona sem chave.
+          </p>
+        ) : avatar && !avatar.voiceClone?.upToDate ? (
+          <p className="text-xs text-muted-foreground">
+            A primeira fala clona a voz de {avatar.name} na ElevenLabs (leva um pouco mais).
+          </p>
+        ) : null}
+      </div>
+
+      {lines.length === 0 ? (
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => void importScript()} disabled={importing}>
+            {importing ? <Loader2 className="animate-spin" aria-hidden="true" /> : <ListOrdered aria-hidden="true" />}
+            Puxar falas do roteiro
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => addLine()}>
+            <Plus aria-hidden="true" />
+            Fala em branco
+          </Button>
+        </div>
+      ) : (
+        <ol className="max-h-[28rem] space-y-2 overflow-y-auto pr-1">
+          {lines.map((line, index) => {
+            const status = statusOf(line)
+            const working = busy.has(line.id)
+            return (
+              <li key={line.id} className="space-y-2 rounded-lg border p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">Fala {index + 1}</span>
+                  <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', STATUS[status].tone)}>
+                    {working ? 'Gerando…' : STATUS[status].label}
+                    {line.assetId && !working ? ` · ${line.duration.toFixed(1).replace('.', ',')} s` : ''}
+                  </span>
+                </div>
+                <Textarea
+                  aria-label={`Texto da fala ${index + 1}`}
+                  rows={2}
+                  value={line.text}
+                  maxLength={2000}
+                  onChange={(event) => updateLine(line.id, { text: event.target.value })}
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    size="sm"
+                    variant={status === 'empty' || status === 'stale' ? 'default' : 'outline'}
+                    disabled={!canClone || working || batch !== null || !line.text.trim()}
+                    title={cloneBlocker ?? 'Gerar com a voz clonada do avatar'}
+                    onClick={() => void generate(line)}
+                  >
+                    {working ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
+                    {line.assetId ? 'Gerar de novo' : 'Gerar'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-pressed={recordingId === line.id}
+                    disabled={working}
+                    onClick={() => setRecordingId((current) => (current === line.id ? null : line.id))}
+                  >
+                    <Mic aria-hidden="true" />
+                    Gravar
+                  </Button>
+                  {line.assetId ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => onPlayRange(line.start, lineEnd(line))}
+                      title={`Ouvir no vídeo (${line.start.toFixed(1).replace('.', ',')} s)`}
+                    >
+                      <Play aria-hidden="true" />
+                      Ouvir
+                    </Button>
+                  ) : null}
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    className="ml-auto"
+                    aria-label={`Remover fala ${index + 1}`}
+                    title="Remover fala"
+                    disabled={working}
+                    onClick={() =>
+                      onChange((current) => ({ ...current, lines: current.lines.filter((item) => item.id !== line.id) }))
+                    }
+                  >
+                    <Trash2 aria-hidden="true" />
+                  </Button>
+                </div>
+                {recordingId === line.id ? (
+                  <div className="rounded-md border bg-background p-2.5">
+                    <VoiceRecorder
+                      script={line.text}
+                      saveLabel="Usar nesta fala"
+                      minSeconds={1}
+                      onSave={(file) => saveRecording(line, file)}
+                    />
+                  </div>
+                ) : null}
+              </li>
+            )
+          })}
+        </ol>
+      )}
+
+      {lines.length > 0 ? (
+        <div className="space-y-2 border-t pt-3">
+          <div className="flex flex-wrap gap-1.5">
+            <Button
+              size="sm"
+              disabled={!canClone || pending.length === 0 || batch !== null || busy.size > 0}
+              title={cloneBlocker ?? undefined}
+              onClick={() => void generateAll()}
+            >
+              {batch ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
+              {batch
+                ? `Gerando ${batch.done + 1} de ${batch.total}…`
+                : pending.length > 0
+                  ? `Gerar ${plural(pending.length, 'fala', 'falas')}`
+                  : 'Tudo gerado'}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => addLine()}>
+              <Plus aria-hidden="true" />
+              Fala
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => void importScript()} disabled={importing}>
+              <ListOrdered aria-hidden="true" />
+              Puxar do roteiro
+            </Button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={voiced.length === 0}
+              title="Coloca as falas uma depois da outra, a partir do começo do vídeo"
+              onClick={() => onChange((current) => ({ ...current, lines: sequenceLines(current.lines) }))}
+            >
+              <ListOrdered aria-hidden="true" />
+              Colocar em sequência
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={voiced.length === 0}
+              title="Troca as legendas pelo texto das falas, no tempo de cada uma"
+              onClick={() => onApplyCaptions(captionsFromLines(lines))}
+            >
+              <Captions aria-hidden="true" />
+              Legendas das falas
+            </Button>
+          </div>
+          <label className="flex items-center gap-3 text-sm">
+            <span className="shrink-0 text-muted-foreground">Volume da voz</span>
+            <input
+              type="range"
+              min={0}
+              max={2}
+              step={0.05}
+              value={narration.volume}
+              onChange={(event) => onChange((current) => ({ ...current, volume: Number(event.target.value) }))}
+              className="flex-1 accent-primary"
+            />
+            <span className="w-11 text-right font-mono text-xs">{Math.round(narration.volume * 100)}%</span>
+          </label>
+        </div>
+      ) : null}
+
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  )
+}

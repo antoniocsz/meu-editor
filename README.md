@@ -31,6 +31,10 @@ local-first — roda no seu computador, como app desktop (Electron) ou no navega
 - **Avatares** — crie o personagem dos seus vídeos (nome e imagem) e grave a sua voz direto
   no microfone, lendo textos prontos, ou envie um áudio. Cada gravação vira WAV mono e fica
   guardada no avatar e na Biblioteca; a meta é 1 minuto de fala para clonar a voz depois.
+- **Falas com a sua voz** — no editor de vídeo, "Falas" puxa o texto do roteiro; cada fala é
+  gravada no microfone ou gerada com a voz clonada do avatar (ElevenLabs, chave em Configurações;
+  clonar voz pede o plano Starter ou acima). As falas entram na faixa "Voz", tocam no player,
+  viram legendas com um clique e saem no MP4.
 - **Animação dos destaques** — cada destaque pode entrar e sair com Surgir, Subir ou Pop
   (curvas suaves, entrada ~0,3 s e saída ~0,2 s), igual na prévia e no MP4.
 - **Batidas da música** — ao escolher a trilha, o app acha o andamento (BPM) e as batidas e

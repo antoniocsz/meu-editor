@@ -1,4 +1,5 @@
 import { OVERLAY_ANIMATIONS } from './overlay-motion'
+import { NarrationSchema, type Narration } from './narration'
 import { Type, type Static } from '@sinclair/typebox'
 
 export const VideoClipSchema = Type.Object(
@@ -91,6 +92,8 @@ export interface VideoProject {
   captionStyle: CaptionStyle
   audioAssetId: string | null
   audioVolume: number
+  /** Falas com a voz do avatar (faixa "Voz"). */
+  narration: Narration
   width: number
   height: number
   updatedAt: string
@@ -104,6 +107,7 @@ export const VideoProjectInputSchema = Type.Object(
     captionStyle: Type.Optional(CaptionStyleSchema),
     audioAssetId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     audioVolume: Type.Optional(Type.Number({ minimum: 0, maximum: 2 })),
+    narration: Type.Optional(NarrationSchema),
     width: Type.Optional(Type.Integer({ minimum: 64, maximum: 4096 })),
     height: Type.Optional(Type.Integer({ minimum: 64, maximum: 4096 }))
   },

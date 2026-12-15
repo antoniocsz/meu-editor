@@ -9,6 +9,7 @@ type AvatarRow = {
   id: string
   name: string
   image_asset_id: string | null
+  voice_clone_json?: string | null
   created_at: string
   updated_at: string
 }
@@ -19,6 +20,43 @@ type SampleRow = {
   name: string
   duration_seconds: number | null
   created_at: string
+}
+
+/** Voz clonada guardada no banco. `samplesKey` identifica as amostras usadas na clonagem. */
+export interface StoredVoiceClone {
+  provider: 'elevenlabs'
+  voiceId: string
+  samplesKey: string
+  createdAt: string
+}
+
+export const samplesKey = (samples: VoiceSample[]) =>
+  samples
+    .map((sample) => sample.assetId)
+    .sort()
+    .join(',')
+
+function parseClone(value: string | null | undefined): StoredVoiceClone | null {
+  if (!value) return null
+  try {
+    return JSON.parse(value) as StoredVoiceClone
+  } catch {
+    return null
+  }
+}
+
+export function getVoiceClone(db: Db, avatarId: string): StoredVoiceClone | null {
+  const row = db.prepare('SELECT voice_clone_json FROM avatars WHERE id = ?').get(avatarId) as
+    | { voice_clone_json: string | null }
+    | undefined
+  return parseClone(row?.voice_clone_json)
+}
+
+export function setVoiceClone(db: Db, avatarId: string, clone: StoredVoiceClone | null) {
+  db.prepare('UPDATE avatars SET voice_clone_json = ? WHERE id = ?').run(
+    clone ? JSON.stringify(clone) : null,
+    avatarId
+  )
 }
 
 /** Erro de entrada que a rota devolve como 400 (ex.: imagem que não é imagem). */
@@ -48,12 +86,16 @@ function samplesFor(db: Db, ids: string[]): Map<string, VoiceSample[]> {
 
 function avatarFrom(row: AvatarRow, voiceSamples: VoiceSample[]): Avatar {
   const total = voiceSamples.reduce((sum, sample) => sum + (sample.durationSeconds ?? 0), 0)
+  const clone = parseClone(row.voice_clone_json)
   return {
     id: row.id,
     name: row.name,
     imageAssetId: row.image_asset_id,
     voiceSamples,
     voiceSeconds: Number(total.toFixed(2)),
+    voiceClone: clone
+      ? { provider: clone.provider, createdAt: clone.createdAt, upToDate: clone.samplesKey === samplesKey(voiceSamples) }
+      : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at
   }

@@ -51,10 +51,17 @@ function levelOf(analyser: AnalyserNode, buffer: Float32Array<ArrayBuffer>) {
  */
 export function VoiceRecorder({
   onSave,
-  disabled
+  disabled,
+  script,
+  saveLabel = 'Salvar na voz',
+  minSeconds = VOICE_SAMPLE_LIMITS.minSeconds
 }: {
   onSave: (file: File) => Promise<boolean>
   disabled?: boolean
+  /** Texto a ler (fala do roteiro); sem ele, mostra os textos de treino da voz. */
+  script?: string
+  saveLabel?: string
+  minSeconds?: number
 }) {
   const [phase, setPhase] = useState<Phase>('idle')
   const [error, setError] = useState<string | null>(null)
@@ -190,7 +197,7 @@ export function VoiceRecorder({
       setTake(null)
       setElapsed(0)
       setPhase('idle')
-      setTextIndex((index) => (index + 1) % VOICE_READING_TEXTS.length)
+      if (script === undefined) setTextIndex((index) => (index + 1) % VOICE_READING_TEXTS.length)
     } else {
       setPhase('review')
     }
@@ -209,29 +216,36 @@ export function VoiceRecorder({
       .filter((device) => device.deviceId !== 'default' && device.deviceId !== 'communications')
       .map((device, index) => ({ value: device.deviceId, label: device.label || `Microfone ${index + 1}` }))
   ]
-  const tooShort = phase === 'review' && elapsed < VOICE_SAMPLE_LIMITS.minSeconds
+  const tooShort = phase === 'review' && elapsed < minSeconds
   const quiet = phase === 'review' && peak < 0.08
 
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border bg-muted/40 p-4">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Leia em voz alta ({textIndex + 1} de {VOICE_READING_TEXTS.length})
-          </p>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={recording}
-            onClick={() => setTextIndex((index) => (index + 1) % VOICE_READING_TEXTS.length)}
-          >
-            <RefreshCw className="size-3.5" aria-hidden="true" />
-            Outro texto
-          </Button>
+      {script !== undefined ? (
+        <div className="rounded-lg border bg-muted/40 p-4">
+          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Leia a fala</p>
+          <p className="text-base leading-relaxed">{script || 'Fala sem texto.'}</p>
         </div>
-        <p className="text-base leading-relaxed">{VOICE_READING_TEXTS[textIndex]}</p>
-      </div>
+      ) : (
+        <div className="rounded-lg border bg-muted/40 p-4">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              Leia em voz alta ({textIndex + 1} de {VOICE_READING_TEXTS.length})
+            </p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={recording}
+              onClick={() => setTextIndex((index) => (index + 1) % VOICE_READING_TEXTS.length)}
+            >
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+              Outro texto
+            </Button>
+          </div>
+          <p className="text-base leading-relaxed">{VOICE_READING_TEXTS[textIndex]}</p>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-56 flex-1 space-y-1.5">
@@ -313,7 +327,7 @@ export function VoiceRecorder({
           <audio controls src={take.url} className="w-full" />
           {tooShort ? (
             <p className="text-sm text-destructive">
-              Curta demais: grave pelo menos {VOICE_SAMPLE_LIMITS.minSeconds} segundos.
+              Curta demais: grave pelo menos {minSeconds} segundos.
             </p>
           ) : quiet ? (
             <p className="text-sm text-amber-600 dark:text-amber-400">
@@ -322,7 +336,7 @@ export function VoiceRecorder({
           ) : null}
           <div className="flex flex-wrap gap-2">
             <Button type="button" onClick={save} disabled={phase === 'saving' || tooShort}>
-              {phase === 'saving' ? 'Salvando…' : 'Salvar na voz'}
+              {phase === 'saving' ? 'Salvando…' : saveLabel}
             </Button>
             <Button type="button" variant="outline" onClick={discard} disabled={phase === 'saving'}>
               Descartar

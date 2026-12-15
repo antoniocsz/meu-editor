@@ -18,6 +18,7 @@ import { registerTranscriptionRoutes, type TranscriptionDeps } from './modules/t
 import { registerBeatRoutes, type BeatDeps } from './modules/beats/routes'
 import { registerOpenverseRoutes, type OpenverseDeps } from './modules/openverse/routes'
 import { registerAvatarRoutes } from './modules/avatars/routes'
+import { registerSpeechRoutes, type SpeechDeps } from './modules/avatars/speech.routes'
 
 export interface BuildAppOptions {
   db?: Db
@@ -28,6 +29,7 @@ export interface BuildAppOptions {
   beats?: BeatDeps
   /** Acesso à internet trocável nos testes do Openverse. */
   openverse?: OpenverseDeps
+  speech?: SpeechDeps
 }
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
@@ -166,6 +168,7 @@ export function buildApp(options: BuildAppOptions = {}) {
   registerBeatRoutes(app, db, options.beats)
   registerOpenverseRoutes(app, db, options.openverse)
   registerAvatarRoutes(app, db)
+  registerSpeechRoutes(app, db, options.speech)
 
   if (!options.db) {
     app.addHook('onClose', async () => {

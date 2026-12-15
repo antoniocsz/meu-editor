@@ -18,6 +18,11 @@ export interface Avatar {
   voiceSamples: VoiceSample[]
   /** Soma da duração das amostras, em segundos. */
   voiceSeconds: number
+  /**
+   * Voz clonada no serviço (ElevenLabs). `upToDate` é falso quando as amostras mudaram depois
+   * da clonagem: a próxima fala gerada clona de novo.
+   */
+  voiceClone: { provider: 'elevenlabs'; createdAt: string; upToDate: boolean } | null
   createdAt: string
   updatedAt: string
 }

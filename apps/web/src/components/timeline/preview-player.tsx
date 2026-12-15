@@ -9,6 +9,7 @@ import {
   OVERLAY_LAYOUT,
   overlayMotionAt,
   type CaptionStyle,
+  type Narration,
   type VideoCaption,
   type VideoClip,
   type VideoOverlay
@@ -47,6 +48,7 @@ export function PreviewPlayer({
   captionStyle = DEFAULT_CAPTION_STYLE,
   audioAssetId,
   audioVolume,
+  narration,
   width,
   height,
   maxHeight = '58vh',
@@ -59,6 +61,8 @@ export function PreviewPlayer({
   captionStyle?: CaptionStyle
   audioAssetId: string | null
   audioVolume: number
+  /** Falas com áudio: cada uma toca no seu tempo. */
+  narration?: Narration
   width: number
   height: number
   /** Altura máxima do quadro (CSS); a largura acompanha a proporção. */
@@ -235,6 +239,29 @@ export function PreviewPlayer({
     return () => cancelAnimationFrame(frame)
   }, [playing])
 
+  // Falas: o tempo do vídeo manda; cada áudio toca só dentro do seu trecho e é reposicionado
+  // quando se afasta mais de 0,25 s (busca, troca de clipe).
+  const voiceRefs = useRef(new Map<string, HTMLAudioElement>())
+  const voiced = useMemo(
+    () => (narration?.lines ?? []).filter((line) => line.assetId && line.duration > 0),
+    [narration?.lines]
+  )
+  const voiceVolume = Math.min(1, Math.max(0, narration?.volume ?? 1))
+  useEffect(() => {
+    for (const line of voiced) {
+      const element = voiceRefs.current.get(line.id)
+      if (!element) continue
+      element.volume = voiceVolume
+      const local = time - line.start
+      if (playing && local >= 0 && local < line.duration) {
+        if (Math.abs(element.currentTime - local) > 0.25) element.currentTime = local
+        if (element.paused) void element.play().catch(() => {})
+      } else if (!element.paused) {
+        element.pause()
+      }
+    }
+  }, [time, playing, voiced, voiceVolume])
+
   const activeCaption = captions.find((caption) => time >= caption.start && time <= caption.end)
   const activeOverlay = overlays.find((overlay) => time >= overlay.start && time <= overlay.end)
 
@@ -274,6 +301,19 @@ export function PreviewPlayer({
           <CaptionView caption={activeCaption} style={captionStyle} time={time} width={width} height={height} />
         ) : null}
       </div>
+
+      {voiced.map((line) => (
+        <audio
+          key={line.id}
+          ref={(element) => {
+            if (element) voiceRefs.current.set(line.id, element)
+            else voiceRefs.current.delete(line.id)
+          }}
+          src={`/api/assets/${line.assetId}/file`}
+          preload="auto"
+          aria-hidden="true"
+        />
+      ))}
 
       {audioAssetId ? (
         <audio ref={audioRef} src={`/api/assets/${audioAssetId}/file`} loop aria-hidden="true" />

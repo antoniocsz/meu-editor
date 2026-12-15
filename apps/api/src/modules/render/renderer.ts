@@ -60,6 +60,15 @@ export interface FilterPlan {
   hasAudio: boolean
   /** Índice do input da faixa externa (depois dos clipes), quando houver. */
   externalAudioIndex: number | null
+  /** Rótulo do áudio final no filtro (`[aout]`, ou `[avoice]` com falas). */
+  audioLabel: string
+  /** Áudios das falas, na ordem dos inputs que vêm depois da trilha. */
+  narrationAssetIds: string[]
+}
+
+/** Falas com áudio que entram no render. */
+export function voicedLines(project: VideoProject) {
+  return (project.narration?.lines ?? []).filter((line) => line.assetId && line.duration > 0)
 }
 
 export function buildFilter(
@@ -190,10 +199,46 @@ export function buildFilter(
     audioOut = '[aout]'
   }
 
+  // Falas: cada áudio entra no seu tempo (adelay) e soma com o resto. O áudio final é completado
+  // com silêncio e cortado na duração exata do vídeo: `apad` sem fim + `-shortest` falha no
+  // FFmpeg 6.1 ("No space left on device").
+  const voiced = voicedLines(project)
+  let audioLabel = '[aout]'
+  if (voiced.length > 0) {
+    const first = project.clips.length + (externalAudioIndex !== null ? 1 : 0)
+    const volume = Math.max(0, Math.min(2, project.narration?.volume ?? 1))
+    const total = Number(
+      project.clips.reduce((sum, clip) => sum + Math.max(0, clip.trimEnd - clip.trimStart), 0).toFixed(3)
+    )
+    const fit = `apad=whole_dur=${total},atrim=0:${total}`
+    voiced.forEach((line, k) => {
+      const delay = Math.round(line.start * 1000)
+      parts.push(
+        `[${first + k}:a]atrim=0:${line.duration},asetpts=PTS-STARTPTS,volume=${volume},aresample=48000,` +
+          `aformat=sample_fmts=fltp:channel_layouts=stereo,adelay=${delay}|${delay}[n${k}]`
+      )
+    })
+    const labels = voiced.map((_, k) => `[n${k}]`)
+    if (labels.length > 1) {
+      parts.push(`${labels.join('')}amix=inputs=${labels.length}:duration=longest:normalize=0[narr]`)
+    } else {
+      parts.push(`${labels[0]}anull[narr]`)
+    }
+    if (audioOut) {
+      parts.push(`${audioOut}[narr]amix=inputs=2:duration=longest:normalize=0,${fit}[avoice]`)
+    } else {
+      parts.push(`[narr]${fit}[avoice]`)
+    }
+    audioOut = '[avoice]'
+    audioLabel = '[avoice]'
+  }
+
   return {
     filter: parts.join(';'),
     hasAudio: audioOut !== null,
-    externalAudioIndex
+    externalAudioIndex,
+    audioLabel,
+    narrationAssetIds: voiced.map((line) => line.assetId as string)
   }
 }
 
@@ -248,6 +293,7 @@ export function exportPackage(db: Db, contentId: string, format: RenderFormat, p
     captions: project.captions,
     overlays: project.overlays,
     audioAssetId: project.audioAssetId,
+    narration: project.narration,
     credits: projectCredits(db, project),
     platforms: ['tiktok', 'reels', 'shorts', 'youtube', 'instagram']
   }
@@ -365,9 +411,10 @@ async function runRender(
     const args = ['-y']
     for (const clip of clipPaths) args.push('-i', clip)
     if (audioPath) args.push('-i', audioPath)
+    for (const id of plan.narrationAssetIds) args.push('-i', assetFilePath(getAssetFile(db, id)))
     args.push('-filter_complex', plan.filter, '-map', '[vout]')
     if (plan.hasAudio) {
-      args.push('-map', '[aout]')
+      args.push('-map', plan.audioLabel)
       if (audioPath) args.push('-shortest')
     } else {
       args.push('-an')

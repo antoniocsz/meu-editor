@@ -267,6 +267,11 @@ const AVATARS = `
     );
 `
 
+/** Voz clonada do avatar no serviço de fala (id da voz e quais amostras foram usadas). */
+const AVATAR_VOICE_CLONE = `
+    ALTER TABLE avatars ADD COLUMN voice_clone_json TEXT;
+`
+
 /** Versões aplicadas em ordem; `IF NOT EXISTS` torna v1 segura em bancos antigos. */
 export const MIGRATIONS: Migration[] = [
   {
@@ -293,6 +298,11 @@ export const MIGRATIONS: Migration[] = [
     version: 5,
     name: 'avatars',
     up: (db) => db.exec(AVATARS)
+  },
+  {
+    version: 6,
+    name: 'avatar-voice-clone',
+    up: (db) => db.exec(AVATAR_VOICE_CLONE)
   }
 ]
 

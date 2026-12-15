@@ -1,13 +1,14 @@
 'use client'
 
 import type { PointerEvent, ReactNode } from 'react'
-import type { VideoCaption, VideoClip, VideoOverlay } from '@saas/contracts'
+import { lineEnd, type NarrationLine, type VideoCaption, type VideoClip, type VideoOverlay } from '@saas/contracts'
 import { cn } from '@/lib/utils'
 
 export type TimelineSelection =
   | { kind: 'clip'; id: string }
   | { kind: 'caption'; id: string }
   | { kind: 'overlay'; id: string }
+  | { kind: 'line'; id: string }
   | { kind: 'audio' }
   | { kind: 'new-clip' }
 
@@ -26,6 +27,7 @@ const TONE = {
   clip: 'bg-secondary text-foreground',
   caption: 'bg-info-soft text-info-foreground',
   overlay: 'bg-warning-soft text-warning-foreground',
+  voice: 'bg-primary/20 text-foreground',
   audio: 'bg-success-soft text-success-foreground'
 } as const
 
@@ -103,6 +105,7 @@ export function TimelineTracks({
   clips,
   captions,
   overlays,
+  lines = [],
   audioName,
   audioVolume,
   beats = [],
@@ -115,6 +118,8 @@ export function TimelineTracks({
   clips: VideoClip[]
   captions: VideoCaption[]
   overlays: VideoOverlay[]
+  /** Falas (faixa "Voz"); só as que têm áudio aparecem como bloco. */
+  lines?: NarrationLine[]
   audioName: string | null
   audioVolume: number
   /** Batidas da trilha (segundos); a trilha toca a partir do 0 do vídeo. */
@@ -130,6 +135,7 @@ export function TimelineTracks({
     clipsTotal,
     ...captions.map((caption) => caption.end),
     ...overlays.map((overlay) => overlay.end),
+    ...lines.filter((line) => line.assetId).map(lineEnd),
     5
   )
   const visibleBeats = beats.filter((beat) => beat <= duration)
@@ -230,6 +236,30 @@ export function TimelineTracks({
           </Block>
         ))}
       </Track>
+
+      {lines.length > 0 ? (
+        <Track
+          label="Voz"
+          empty={lines.every((line) => !line.assetId) ? 'Falas sem áudio — grave ou gere em “Falas”' : null}
+        >
+          {lines.map((line, index) =>
+            line.assetId ? (
+              <Block
+                key={line.id}
+                start={line.start}
+                end={lineEnd(line)}
+                duration={duration}
+                tone="voice"
+                selected={isSelected('line', line.id)}
+                label={`Fala ${index + 1}: ${line.text}, de ${seconds(line.start)} a ${seconds(lineEnd(line))}`}
+                onSelect={() => onSelect({ kind: 'line', id: line.id })}
+              >
+                {line.text}
+              </Block>
+            ) : null
+          )}
+        </Track>
+      ) : null}
 
       <Track label="Áudio">
         <Block

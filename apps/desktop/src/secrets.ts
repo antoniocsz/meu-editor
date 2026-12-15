@@ -3,7 +3,7 @@ import path from 'node:path'
 import { app, safeStorage } from 'electron'
 
 /** Chaves que a tela de Configurações pode definir; viram variáveis de ambiente da API. */
-export const SECRET_NAMES = ['OPENAI_API_KEY', 'OPENROUTER_API_KEY'] as const
+export const SECRET_NAMES = ['OPENAI_API_KEY', 'OPENROUTER_API_KEY', 'ELEVENLABS_API_KEY'] as const
 
 export type SecretName = (typeof SECRET_NAMES)[number]
 

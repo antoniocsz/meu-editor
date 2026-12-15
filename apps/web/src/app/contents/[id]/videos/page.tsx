@@ -2,7 +2,14 @@
 
 import { useParams } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { DEFAULT_CAPTION_STYLE, NEW_OVERLAY_ANIMATION, type OverlayAnimation } from '@saas/contracts'
+import {
+  DEFAULT_CAPTION_STYLE,
+  EMPTY_NARRATION,
+  NEW_OVERLAY_ANIMATION,
+  lineEnd,
+  type Narration,
+  type OverlayAnimation
+} from '@saas/contracts'
 import type {
   Asset,
   BeatAnalysis,
@@ -24,12 +31,14 @@ import {
   Sparkles,
   Film,
   Loader2,
+  MicVocal,
   MousePointerClick,
   Save,
   Trash2
 } from 'lucide-react'
 import { EDITION_PAGE_CLASS, EditionHeader } from '@/components/edition-header'
 import { AutoCaptions } from '@/components/timeline/auto-captions'
+import { NarrationPanel } from '@/components/timeline/narration-panel'
 import { CaptionStyleControl } from '@/components/timeline/caption-style'
 import { useToast } from '@/components/toast'
 import { FieldLabel } from '@/components/field-hint'
@@ -56,6 +65,7 @@ const EMPTY: VideoProject = {
   captionStyle: DEFAULT_CAPTION_STYLE,
   audioAssetId: null,
   audioVolume: 1,
+  narration: EMPTY_NARRATION,
   width: 1080,
   height: 1920,
   updatedAt: ''
@@ -68,7 +78,15 @@ const NEW_ITEM_SECONDS = 2.5
 
 type TimelinePayload = Pick<
   VideoProject,
-  'clips' | 'captions' | 'overlays' | 'captionStyle' | 'audioAssetId' | 'audioVolume' | 'width' | 'height'
+  | 'clips'
+  | 'captions'
+  | 'overlays'
+  | 'captionStyle'
+  | 'audioAssetId'
+  | 'audioVolume'
+  | 'narration'
+  | 'width'
+  | 'height'
 >
 
 const payloadOf = (project: VideoProject): TimelinePayload => ({
@@ -78,6 +96,7 @@ const payloadOf = (project: VideoProject): TimelinePayload => ({
   captionStyle: project.captionStyle,
   audioAssetId: project.audioAssetId,
   audioVolume: project.audioVolume,
+  narration: project.narration,
   width: project.width,
   height: project.height
 })
@@ -127,6 +146,7 @@ export default function VideoPage() {
   const [time, setTime] = useState(0)
   const [selection, setSelection] = useState<TimelineSelection | null>(null)
   const [captionsOpen, setCaptionsOpen] = useState(false)
+  const [narrationOpen, setNarrationOpen] = useState(false)
   const [beats, setBeats] = useState<BeatAnalysis | null>(null)
   const [beatsError, setBeatsError] = useState<string | null>(null)
   const playerRef = useRef<PreviewControls>(null)
@@ -217,6 +237,8 @@ export default function VideoPage() {
   }, [])
 
   const set = (patch: Partial<VideoProject>) => setProject((current) => ({ ...current, ...patch }))
+  const updateNarration = (update: (current: Narration) => Narration) =>
+    setProject((current) => ({ ...current, narration: update(current.narration) }))
 
   const addClip = () => {
     const asset = videos.find((item) => item.id === assetId)
@@ -416,6 +438,7 @@ export default function VideoPage() {
               captionStyle={project.captionStyle}
               audioAssetId={project.audioAssetId}
               audioVolume={project.audioVolume}
+              narration={project.narration}
               width={project.width}
               height={project.height}
               maxHeight="max(16rem, 100vh - 38rem)"
@@ -427,7 +450,16 @@ export default function VideoPage() {
 
         <Card className="@container">
           <CardContent>
-            {captionsOpen ? (
+            {narrationOpen ? (
+              <NarrationPanel
+                contentId={contentId}
+                narration={project.narration}
+                onChange={updateNarration}
+                onPlayRange={(from, to) => playerRef.current?.playRange(from, to)}
+                onApplyCaptions={applyGeneratedCaptions}
+                onClose={() => setNarrationOpen(false)}
+              />
+            ) : captionsOpen ? (
               <AutoCaptions
                 contentId={contentId}
                 hasClips={project.clips.length > 0}
@@ -456,6 +488,11 @@ export default function VideoPage() {
                 beats={beatTimes}
                 onPreview={(from, to) => playerRef.current?.playRange(from, to)}
                 onSet={set}
+                onUpdateNarration={updateNarration}
+                onOpenNarration={() => {
+                  setCaptionsOpen(false)
+                  setNarrationOpen(true)
+                }}
                 onClear={() => setSelection(null)}
               />
             )}
@@ -483,11 +520,25 @@ export default function VideoPage() {
                 aria-pressed={captionsOpen}
                 onClick={() => {
                   setSelection(null)
+                  setNarrationOpen(false)
                   setCaptionsOpen(true)
                 }}
               >
                 <Captions aria-hidden="true" />
                 Gerar legendas
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                aria-pressed={narrationOpen}
+                onClick={() => {
+                  setSelection(null)
+                  setCaptionsOpen(false)
+                  setNarrationOpen(true)
+                }}
+              >
+                <MicVocal aria-hidden="true" />
+                Falas
               </Button>
             </span>
           </CardTitle>
@@ -497,13 +548,18 @@ export default function VideoPage() {
             clips={project.clips}
             captions={project.captions}
             overlays={project.overlays}
+            lines={project.narration.lines}
             audioName={audioName}
             audioVolume={project.audioVolume}
             beats={beatTimes}
             bpm={beats?.bpm ?? null}
             time={time}
             selection={selection}
-            onSelect={setSelection}
+            onSelect={(next) => {
+              setSelection(next)
+              setCaptionsOpen(false)
+              setNarrationOpen(false)
+            }}
             onSeek={(next) => playerRef.current?.seek(next)}
           />
           <p className="mt-3 text-xs text-subtle-foreground">
@@ -600,6 +656,8 @@ function Inspector({
   beats,
   onPreview,
   onSet,
+  onUpdateNarration,
+  onOpenNarration,
   onClear
 }: {
   project: VideoProject
@@ -617,6 +675,8 @@ function Inspector({
   beats: number[]
   onPreview: (from: number, to: number) => void
   onSet: (patch: Partial<VideoProject>) => void
+  onUpdateNarration: (update: (current: Narration) => Narration) => void
+  onOpenNarration: () => void
   onClear: () => void
 }) {
   if (selection?.kind === 'new-clip') {
@@ -872,6 +932,66 @@ function Inspector({
     }
   }
 
+  if (selection?.kind === 'line') {
+    const lines = project.narration.lines
+    const index = lines.findIndex((line) => line.id === selection.id)
+    const line = lines[index]
+    if (line) {
+      const startBeat = nearestBeat(beats, line.start)
+      const move = (start: number) =>
+        onUpdateNarration((current) => ({
+          ...current,
+          lines: current.lines.map((item) => (item.id === line.id ? { ...item, start } : item))
+        }))
+      return (
+        <InspectorSection title="Fala selecionada" counter={`${index + 1} de ${lines.length}`}>
+          <p className="rounded-md bg-muted/50 p-2.5 text-sm">{line.text || 'Fala sem texto.'}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <FieldLabel htmlFor="line-start">Início (s)</FieldLabel>
+              <NumberInput id="line-start" value={line.start} min={0} onCommit={move} />
+            </div>
+            <div className="space-y-1">
+              <FieldLabel>Duração</FieldLabel>
+              <p className="flex h-9 items-center font-mono text-sm text-muted-foreground">
+                {line.duration.toFixed(2).replace('.', ',')} s
+              </p>
+            </div>
+          </div>
+          <div className="grid gap-1.5">
+            <Button variant="outline" size="sm" onClick={() => move(round1(time))}>
+              <Clock aria-hidden="true" />
+              Começar no tempo atual ({formatTime(time)})
+            </Button>
+            {startBeat !== null ? (
+              <Button variant="outline" size="sm" onClick={() => move(Number(startBeat.toFixed(3)))}>
+                <Music aria-hidden="true" />
+                Começar na batida ({startBeat.toFixed(2).replace('.', ',')} s)
+              </Button>
+            ) : null}
+            <Button variant="ghost" size="sm" onClick={() => onPreview(line.start, lineEnd(line))}>
+              Ouvir a fala
+            </Button>
+            <Button variant="ghost" size="sm" onClick={onOpenNarration}>
+              <MicVocal aria-hidden="true" />
+              Editar texto ou refazer o áudio
+            </Button>
+          </div>
+          <RemoveButton
+            label="Tirar do vídeo"
+            onClick={() => {
+              onUpdateNarration((current) => ({
+                ...current,
+                lines: current.lines.filter((item) => item.id !== line.id)
+              }))
+              onClear()
+            }}
+          />
+        </InspectorSection>
+      )
+    }
+  }
+
   if (selection?.kind === 'audio') {
     return (
       <InspectorSection title="Trilha de áudio">
@@ -922,7 +1042,7 @@ function Inspector({
       <MousePointerClick className="size-6 text-subtle-foreground" aria-hidden="true" />
       <p className="text-sm font-medium">Nada selecionado</p>
       <p className="text-sm text-muted-foreground">
-        Clique num clipe, legenda, destaque ou na trilha de áudio na linha do tempo para editar aqui.
+        Clique num clipe, legenda, destaque, fala ou na trilha de áudio na linha do tempo para editar aqui.
       </p>
     </div>
   )

@@ -1,0 +1,200 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import type { FastifyInstance, FastifyReply } from 'fastify'
+import { fileTypeFromBuffer } from 'file-type'
+import {
+  SpeakRequestSchema,
+  VOICE_SAMPLE_LIMITS,
+  type SpeakRequest,
+  type SpeechProviderInfo,
+  type SpeechResult
+} from '@saas/contracts'
+import type { Db } from '../../storage'
+import { assetFilePath, removeAssetFile, saveAssetBuffer } from '../../storage'
+import { readAssetMetadata } from '../assets/metadata'
+import { createAsset, getAssetFile } from '../assets/repository'
+import { ALLOWED_MIMES } from '../assets/routes'
+import { runFfmpeg } from '../transcription/audio'
+import {
+  SpeechError,
+  cloneVoice,
+  deleteVoice,
+  elevenLabsKey,
+  synthesize,
+  type CloneSample,
+  type SpeechFetch
+} from './elevenlabs'
+import { getAvatar, getVoiceClone, samplesKey, setVoiceClone } from './repository'
+import { convertVoice } from './voice'
+
+export interface SpeechDeps {
+  fetch?: SpeechFetch
+}
+
+/** Fala gravada mais curta que isto é engano de clique. */
+const MIN_LINE_SECONDS = 0.5
+
+function fail(reply: FastifyReply, code: number, error: string) {
+  reply.code(code)
+  return { error }
+}
+
+const excerpt = (text: string) => {
+  const clean = text.replace(/\s+/g, ' ').trim()
+  return clean.length > 40 ? `${clean.slice(0, 39)}…` : clean
+}
+
+export function speechProviders(): SpeechProviderInfo[] {
+  const available = Boolean(elevenLabsKey())
+  return [
+    {
+      id: 'elevenlabs',
+      name: 'ElevenLabs',
+      available,
+      ...(available ? {} : { reason: 'adicione a chave da ElevenLabs em Configurações' })
+    }
+  ]
+}
+
+/** MP3 das amostras para a clonagem: WAV de minutos passaria do limite de upload do serviço. */
+async function samplesForCloning(db: Db, assetIds: string[]): Promise<CloneSample[]> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clone-'))
+  try {
+    const samples: CloneSample[] = []
+    for (const [index, assetId] of assetIds.entries()) {
+      const output = path.join(dir, `amostra-${index + 1}.mp3`)
+      await runFfmpeg([
+        '-y', '-hide_banner', '-loglevel', 'error',
+        '-i', assetFilePath(getAssetFile(db, assetId)),
+        '-ac', '1', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '128k', output
+      ])
+      samples.push({ name: `amostra-${index + 1}.mp3`, data: fs.readFileSync(output), mime: 'audio/mpeg' })
+    }
+    return samples
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+/** Salva o WAV da fala como áudio da Biblioteca e devolve id e duração. */
+async function storeSpeech(db: Db, wav: Buffer, name: string, tags: string[]): Promise<SpeechResult & { tooShort?: boolean }> {
+  const saved = saveAssetBuffer(wav, 'fala.wav')
+  try {
+    const metadata = await readAssetMetadata(assetFilePath(saved.fileName), wav, 'audio/wav')
+    const duration = metadata.durationSeconds ?? 0
+    if (duration < MIN_LINE_SECONDS) {
+      removeAssetFile(saved.fileName)
+      return { assetId: '', durationSeconds: duration, tooShort: true }
+    }
+    const asset = createAsset(db, {
+      name,
+      kind: 'audio',
+      mime: 'audio/wav',
+      size: saved.size,
+      durationSeconds: duration,
+      tags,
+      fileName: saved.fileName
+    })
+    return { assetId: asset.id, durationSeconds: Number(duration.toFixed(3)) }
+  } catch (err) {
+    removeAssetFile(saved.fileName)
+    throw err
+  }
+}
+
+export function registerSpeechRoutes(app: FastifyInstance, db: Db, deps: SpeechDeps = {}) {
+  const fetcher: SpeechFetch = deps.fetch ?? ((url, init) => fetch(url, init))
+  // Uma clonagem por avatar de cada vez: falas geradas em sequência reaproveitam a mesma voz.
+  const cloning = new Map<string, Promise<string>>()
+
+  async function voiceIdFor(avatarId: string): Promise<string> {
+    const avatar = getAvatar(db, avatarId)
+    if (avatar.voiceSamples.length === 0) {
+      throw new SpeechError('grave a voz do avatar em Avatares antes de gerar falas', 400)
+    }
+    const key = samplesKey(avatar.voiceSamples)
+    const current = getVoiceClone(db, avatarId)
+    if (current && current.samplesKey === key) return current.voiceId
+
+    const running = cloning.get(avatarId)
+    if (running) return running
+    const job = (async () => {
+      const samples = await samplesForCloning(
+        db,
+        avatar.voiceSamples.map((sample) => sample.assetId)
+      )
+      const voiceId = await cloneVoice(fetcher, avatar.name, samples)
+      setVoiceClone(db, avatarId, { provider: 'elevenlabs', voiceId, samplesKey: key, createdAt: new Date().toISOString() })
+      if (current) void deleteVoice(fetcher, current.voiceId)
+      return voiceId
+    })()
+    cloning.set(avatarId, job)
+    try {
+      return await job
+    } finally {
+      cloning.delete(avatarId)
+    }
+  }
+
+  app.get('/api/speech/providers', async () => speechProviders())
+
+  /** Gera a fala com a voz clonada do avatar (clona antes, se as amostras mudaram). */
+  app.post<{ Params: { id: string }; Body: SpeakRequest }>(
+    '/api/avatars/:id/speak',
+    { schema: { body: SpeakRequestSchema } },
+    async (req, reply) => {
+      const avatar = getAvatar(db, req.params.id)
+      const text = req.body.text.trim()
+      if (!text) return fail(reply, 400, 'escreva o texto da fala')
+      try {
+        const voiceId = await voiceIdFor(avatar.id)
+        const mp3 = await synthesize(fetcher, voiceId, text)
+        const converted = await convertVoice(mp3)
+        const result = await storeSpeech(db, converted.wav, `Fala de ${avatar.name}: ${excerpt(text)}.wav`, [
+          'fala',
+          'avatar'
+        ])
+        if (result.tooShort) return fail(reply, 502, 'a ElevenLabs devolveu um áudio vazio; tente de novo')
+        reply.code(201)
+        return { assetId: result.assetId, durationSeconds: result.durationSeconds } satisfies SpeechResult
+      } catch (err) {
+        if (err instanceof SpeechError) return fail(reply, err.status, err.message)
+        throw err
+      }
+    }
+  )
+
+  /** Fala gravada pelo próprio criador no microfone (ou arquivo de áudio). */
+  app.post('/api/speech/recordings', async (req, reply) => {
+    const data = await req.file()
+    if (!data) return fail(reply, 400, 'arquivo obrigatório')
+    const buffer = await data.toBuffer()
+    const fields = data.fields as Record<string, { value?: unknown } | undefined>
+    const text = typeof fields.text?.value === 'string' ? fields.text.value : ''
+
+    const detected = await fileTypeFromBuffer(buffer)
+    if (!detected || !ALLOWED_MIMES.has(detected.mime) || !/^(audio|video)\//.test(detected.mime)) {
+      return fail(reply, 415, `envie uma gravação de áudio (recebido: ${detected?.mime ?? 'desconhecido'})`)
+    }
+    let converted: Awaited<ReturnType<typeof convertVoice>>
+    try {
+      converted = await convertVoice(buffer)
+    } catch {
+      return fail(reply, 422, 'não consegui ler o áudio deste arquivo; confira se ele tem som')
+    }
+    if (converted.meanDb !== null && converted.meanDb < VOICE_SAMPLE_LIMITS.silentMeanDb) {
+      return fail(reply, 422, 'a gravação ficou quase sem som; confira o microfone escolhido')
+    }
+    const result = await storeSpeech(db, converted.wav, `Fala gravada: ${excerpt(text) || 'sem texto'}.wav`, [
+      'fala',
+      'gravada'
+    ])
+    if (result.tooShort) return fail(reply, 422, 'gravação curta demais; grave a fala inteira')
+    if (result.durationSeconds > VOICE_SAMPLE_LIMITS.maxSeconds) {
+      return fail(reply, 422, 'gravação longa demais; divida a fala em partes menores')
+    }
+    reply.code(201)
+    return { assetId: result.assetId, durationSeconds: result.durationSeconds } satisfies SpeechResult
+  })
+}

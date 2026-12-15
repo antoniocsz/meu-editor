@@ -88,7 +88,14 @@
   valida o tipo pelos bytes, converte com FFmpeg para WAV mono 44,1 kHz e recusa < 3 s, > 5 min
   ou volume médio < -50 dB. Página `/avatares` com gravador (sem eco/ruído/ganho automático,
   medidor, ouvir antes de salvar). Desktop libera só `media` de áudio vindo da página do editor.
-  Próximo: falas do roteiro com a voz (gravar ou clonar) e bonequinho 2D falando (Rhubarb).
+  Próximo: bonequinho 2D falando (Rhubarb).
+- Feito: falas do roteiro (task 72) — `VideoProject.narration` (avatar, volume, falas com
+  áudio/início/duração/`spokenText`/origem). `modules/avatars/elevenlabs.ts` + `speech.routes.ts`:
+  `POST /api/avatars/:id/speak` clona a voz uma vez (de novo quando as amostras mudam, apagando a
+  antiga; `avatars.voice_clone_json`, migração v6) e gera MP3 → WAV; `POST /api/speech/recordings`
+  guarda fala gravada. Render: falas com `adelay` + `amix` e `apad=whole_dur,atrim` na duração
+  dos clipes (`apad` sem fim + `-shortest` falha no FFmpeg 6.1 com "No space left on device").
+  Não testado com chave real da ElevenLabs (só com fetch falso).
 - Feito: animação dos destaques (task 69) — `overlay.animation` opcional (`none` | `fade` |
   `rise` | `pop`; sem o campo = seco, como antes). `packages/contracts/src/overlay-motion.ts` tem as
   curvas uma vez: `overlayMotionExpr` gera expressões do FFmpeg (`alpha`, `y`, `fontsize` por quadro

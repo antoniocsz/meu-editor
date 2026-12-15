@@ -1,5 +1,5 @@
 /** Nomes que o app desktop aceita guardar (ver `apps/desktop/src/secrets.ts`). */
-export type DesktopSecretName = 'OPENAI_API_KEY' | 'OPENROUTER_API_KEY'
+export type DesktopSecretName = 'OPENAI_API_KEY' | 'OPENROUTER_API_KEY' | 'ELEVENLABS_API_KEY'
 
 export interface DesktopSecretsStatus {
   encryptionAvailable: boolean

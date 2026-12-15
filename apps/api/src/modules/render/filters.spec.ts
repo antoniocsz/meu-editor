@@ -18,6 +18,7 @@ const project = (patch: Partial<VideoProject> = {}): VideoProject => ({
   captionStyle: { preset: 'box', color: '#F5B23D' },
   audioAssetId: null,
   audioVolume: 1,
+  narration: { avatarId: null, volume: 1, lines: [] },
   width: 1080,
   height: 1920,
   updatedAt: '',
@@ -29,6 +30,51 @@ afterAll(() => {
 })
 
 describe('buildFilter', () => {
+  it('coloca cada fala no seu tempo, depois da trilha, e completa o áudio até o fim do vídeo', () => {
+    const plan = buildFilter(
+      project({
+        audioAssetId: 'music',
+        narration: {
+          avatarId: null,
+          volume: 1.5,
+          lines: [
+            { id: 'l1', text: 'Oi', assetId: 'f1', start: 0.5, duration: 1.25 },
+            { id: 'l2', text: 'Sem áudio', assetId: null, start: 0, duration: 0 },
+            { id: 'l3', text: 'Tchau', assetId: 'f3', start: 2.2, duration: 0.8 }
+          ]
+        }
+      }),
+      1080,
+      1920,
+      exportDir,
+      'job-voz',
+      [true, true]
+    )
+    expect(plan.narrationAssetIds).toEqual(['f1', 'f3'])
+    // Inputs: 2 clipes (0, 1), trilha (2), falas (3, 4).
+    expect(plan.filter).toContain('[3:a]atrim=0:1.25,asetpts=PTS-STARTPTS,volume=1.5')
+    expect(plan.filter).toContain('adelay=500|500[n0]')
+    expect(plan.filter).toContain('[4:a]atrim=0:0.8')
+    expect(plan.filter).toContain('adelay=2200|2200[n1]')
+    expect(plan.filter).toContain('[n0][n1]amix=inputs=2:duration=longest:normalize=0[narr]')
+    // Clipes de 2 s cada: o áudio é completado e cortado em 4 s, sem depender de -shortest.
+    expect(plan.filter).toContain('[aout][narr]amix=inputs=2:duration=longest:normalize=0,apad=whole_dur=4,atrim=0:4[avoice]')
+    expect(plan.audioLabel).toBe('[avoice]')
+  })
+
+  it('usa só as falas como áudio quando os clipes não têm som', () => {
+    const plan = buildFilter(
+      project({ narration: { avatarId: null, volume: 1, lines: [{ id: 'l1', text: 'Oi', assetId: 'f1', start: 0, duration: 1 }] } }),
+      1080,
+      1920,
+      exportDir,
+      'job-voz-2'
+    )
+    expect(plan.hasAudio).toBe(true)
+    expect(plan.filter).toContain('[2:a]atrim=0:1')
+    expect(plan.filter).toContain('[n0]anull[narr];[narr]apad=whole_dur=4,atrim=0:4[avoice]')
+  })
+
   it('normaliza fps, timebase e formato no concat de vídeo', () => {
     const plan = buildFilter(project(), 1080, 1920, exportDir, 'job-1')
 

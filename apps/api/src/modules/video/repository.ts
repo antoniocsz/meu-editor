@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { DEFAULT_CAPTION_STYLE, NotFoundError } from '@saas/contracts'
-import type { VideoProject, VideoProjectInput } from '@saas/contracts'
+import { DEFAULT_CAPTION_STYLE, EMPTY_NARRATION, NotFoundError } from '@saas/contracts'
+import type { Narration, VideoProject, VideoProjectInput } from '@saas/contracts'
 import type { Db } from '../../storage'
 
 const now = () => new Date().toISOString()
@@ -71,6 +71,20 @@ export function validateVideoProject(db: Db, input: VideoProjectInput): Timeline
     }
   })
 
+  const lines = input.narration?.lines ?? []
+  uniqueIds(lines, 'narration.lines', 'fala')
+  lines.forEach((line, index) => {
+    if (!line.assetId) return
+    const asset = assetRow(db, line.assetId)
+    if (!asset) {
+      issues.push({ field: `narration.lines[${index}].assetId`, message: `áudio da fala ${index + 1} não encontrado` })
+    } else if (asset.kind !== 'audio') {
+      issues.push({ field: `narration.lines[${index}].assetId`, message: `a fala ${index + 1} precisa de um áudio` })
+    } else if (!(line.duration > 0)) {
+      issues.push({ field: `narration.lines[${index}].duration`, message: `a fala ${index + 1} está sem duração` })
+    }
+  })
+
   if (input.audioAssetId) {
     const audio = assetRow(db, input.audioAssetId)
     if (!audio) {
@@ -90,6 +104,14 @@ function assertContent(db: Db, contentId: string) {
 
 type ProjectRow = { config_json: string; updated_at: string }
 
+/** Avatar removido depois de salvar a timeline: as falas ficam, sem dono. */
+function narrationFrom(db: Db, value: Narration | undefined): Narration {
+  if (!value) return EMPTY_NARRATION
+  const avatarExists =
+    value.avatarId !== null && Boolean(db.prepare('SELECT 1 AS ok FROM avatars WHERE id = ?').get(value.avatarId))
+  return { ...EMPTY_NARRATION, ...value, avatarId: avatarExists ? value.avatarId : null }
+}
+
 export function getVideoProject(db: Db, contentId: string): VideoProject {
   assertContent(db, contentId)
   const row = db.prepare('SELECT config_json, updated_at FROM video_projects WHERE content_id = ?').get(contentId) as
@@ -105,6 +127,7 @@ export function getVideoProject(db: Db, contentId: string): VideoProject {
       captionStyle: DEFAULT_CAPTION_STYLE,
       audioAssetId: null,
       audioVolume: 1,
+      narration: EMPTY_NARRATION,
       width: 1080,
       height: 1920,
       updatedAt: EMPTY_UPDATED_AT
@@ -125,6 +148,7 @@ export function getVideoProject(db: Db, contentId: string): VideoProject {
     captionStyle: config.captionStyle ?? DEFAULT_CAPTION_STYLE,
     audioAssetId: config.audioAssetId ?? null,
     audioVolume: config.audioVolume ?? 1,
+    narration: narrationFrom(db, config.narration),
     width: config.width ?? 1080,
     height: config.height ?? 1920,
     updatedAt: row.updated_at
@@ -140,6 +164,7 @@ export function saveVideoProject(db: Db, contentId: string, input: VideoProjectI
     captionStyle: input.captionStyle ?? DEFAULT_CAPTION_STYLE,
     audioAssetId: input.audioAssetId ?? null,
     audioVolume: input.audioVolume ?? 1,
+    narration: input.narration ?? EMPTY_NARRATION,
     width: input.width ?? 1080,
     height: input.height ?? 1920
   }
