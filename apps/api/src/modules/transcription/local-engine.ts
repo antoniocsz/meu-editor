@@ -84,7 +84,7 @@ export function localStatus(): LocalEngineStatus {
 export type Fetcher = (url: string) => Promise<Response>
 
 /** Baixa para `.part`, conferindo SHA-256 e tamanho; só renomeia se tudo bater. */
-async function download(
+export async function download(
   file: { url: string; sha256: string; bytes: number },
   target: string,
   onBytes: (bytes: number) => void,
@@ -116,7 +116,7 @@ async function download(
 }
 
 /** Extrai o zip com o `tar` do Windows (bsdtar, presente desde o Windows 10). */
-function extractZip(zip: string, dir: string): Promise<void> {
+export function extractZip(zip: string, dir: string): Promise<void> {
   const tar = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
   return new Promise((resolve, reject) => {
     const child = spawn(tar, ['-xf', zip, '-C', dir], { shell: false, stdio: 'ignore' })

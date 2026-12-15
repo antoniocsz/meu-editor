@@ -272,6 +272,11 @@ const AVATAR_VOICE_CLONE = `
     ALTER TABLE avatars ADD COLUMN voice_clone_json TEXT;
 `
 
+/** Imagens das bocas do avatar (formato do Rhubarb → asset), em JSON. */
+const AVATAR_MOUTHS = `
+    ALTER TABLE avatars ADD COLUMN mouths_json TEXT;
+`
+
 /** Versões aplicadas em ordem; `IF NOT EXISTS` torna v1 segura em bancos antigos. */
 export const MIGRATIONS: Migration[] = [
   {
@@ -303,6 +308,11 @@ export const MIGRATIONS: Migration[] = [
     version: 6,
     name: 'avatar-voice-clone',
     up: (db) => db.exec(AVATAR_VOICE_CLONE)
+  },
+  {
+    version: 7,
+    name: 'avatar-mouths',
+    up: (db) => db.exec(AVATAR_MOUTHS)
   }
 ]
 

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { DomainError, NotFoundError } from '@saas/contracts'
-import type { Avatar, AvatarPatch, VoiceSample } from '@saas/contracts'
+import { MOUTH_SHAPES } from '@saas/contracts'
+import type { Avatar, AvatarPatch, MouthShape, VoiceSample } from '@saas/contracts'
 import type { Db } from '../../storage'
 
 const now = () => new Date().toISOString()
@@ -10,6 +11,7 @@ type AvatarRow = {
   name: string
   image_asset_id: string | null
   voice_clone_json?: string | null
+  mouths_json?: string | null
   created_at: string
   updated_at: string
 }
@@ -84,7 +86,33 @@ function samplesFor(db: Db, ids: string[]): Map<string, VoiceSample[]> {
   return byAvatar
 }
 
-function avatarFrom(row: AvatarRow, voiceSamples: VoiceSample[]): Avatar {
+type Mouths = Partial<Record<MouthShape, string>>
+
+function parseMouths(value: string | null | undefined): Mouths {
+  if (!value) return {}
+  try {
+    const parsed = JSON.parse(value) as Record<string, unknown>
+    const mouths: Mouths = {}
+    for (const shape of MOUTH_SHAPES) {
+      const id = parsed[shape]
+      if (typeof id === 'string' && id) mouths[shape] = id
+    }
+    return mouths
+  } catch {
+    return {}
+  }
+}
+
+/** Bocas cujas imagens ainda existem (a imagem pode ter sido apagada na Biblioteca). */
+function existingMouths(db: Db, mouths: Mouths): Mouths {
+  const out: Mouths = {}
+  for (const [shape, id] of Object.entries(mouths) as Array<[MouthShape, string]>) {
+    if (db.prepare('SELECT 1 AS ok FROM assets WHERE id = ?').get(id)) out[shape] = id
+  }
+  return out
+}
+
+function avatarFrom(db: Db, row: AvatarRow, voiceSamples: VoiceSample[]): Avatar {
   const total = voiceSamples.reduce((sum, sample) => sum + (sample.durationSeconds ?? 0), 0)
   const clone = parseClone(row.voice_clone_json)
   return {
@@ -96,6 +124,7 @@ function avatarFrom(row: AvatarRow, voiceSamples: VoiceSample[]): Avatar {
     voiceClone: clone
       ? { provider: clone.provider, createdAt: clone.createdAt, upToDate: clone.samplesKey === samplesKey(voiceSamples) }
       : null,
+    mouths: existingMouths(db, parseMouths(row.mouths_json)),
     createdAt: row.created_at,
     updatedAt: row.updated_at
   }
@@ -107,13 +136,13 @@ export function listAvatars(db: Db): Avatar[] {
     db,
     rows.map((row) => row.id)
   )
-  return rows.map((row) => avatarFrom(row, samples.get(row.id) ?? []))
+  return rows.map((row) => avatarFrom(db, row, samples.get(row.id) ?? []))
 }
 
 export function getAvatar(db: Db, id: string): Avatar {
   const row = db.prepare('SELECT * FROM avatars WHERE id = ?').get(id) as AvatarRow | undefined
   if (!row) throw new NotFoundError(`avatar não encontrado: ${id}`)
-  return avatarFrom(row, samplesFor(db, [id]).get(id) ?? [])
+  return avatarFrom(db, row, samplesFor(db, [id]).get(id) ?? [])
 }
 
 function assertImage(db: Db, assetId: string | null) {
@@ -143,9 +172,20 @@ export function updateAvatar(db: Db, id: string, patch: AvatarPatch): Avatar {
   const imageAssetId = patch.imageAssetId === undefined ? current.imageAssetId : patch.imageAssetId
   assertImage(db, imageAssetId)
   const name = patch.name?.trim() || current.name
-  db.prepare('UPDATE avatars SET name = ?, image_asset_id = ?, updated_at = ? WHERE id = ?').run(
+  const mouths: Mouths = { ...current.mouths }
+  for (const [shape, assetId] of Object.entries(patch.mouths ?? {}) as Array<[MouthShape, string | null | undefined]>) {
+    if (assetId === undefined) continue
+    if (assetId === null) {
+      delete mouths[shape]
+      continue
+    }
+    assertImage(db, assetId)
+    mouths[shape] = assetId
+  }
+  db.prepare('UPDATE avatars SET name = ?, image_asset_id = ?, mouths_json = ?, updated_at = ? WHERE id = ?').run(
     name,
     imageAssetId,
+    JSON.stringify(mouths),
     now(),
     id
   )

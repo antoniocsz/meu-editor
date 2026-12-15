@@ -3,7 +3,11 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import {
+  DEFAULT_AVATAR_DISPLAY,
+  REQUIRED_MOUTHS,
   NARRATION_GAP_SECONDS,
+  type AvatarDisplay,
+  type AvatarPosition,
   lineEnd,
   sequenceLines,
   type Avatar,
@@ -26,6 +30,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 
 const uid = () => Math.random().toString(36).slice(2, 10)
+
+const POSITION_ITEMS: Array<{ value: AvatarPosition; label: string }> = [
+  { value: 'bottom-right', label: 'Embaixo à direita' },
+  { value: 'bottom-left', label: 'Embaixo à esquerda' },
+  { value: 'bottom', label: 'Embaixo no centro' },
+  { value: 'center', label: 'No centro' }
+]
 
 /** Gerar uma fala clona a voz na primeira vez: pode levar alguns minutos. */
 const SPEAK_TIMEOUT_MS = 5 * 60 * 1000
@@ -313,6 +324,14 @@ export function NarrationPanel({
         ) : null}
       </div>
 
+      {avatar ? (
+        <AvatarDisplayFields
+          hasMouths={REQUIRED_MOUTHS.every((shape) => avatar.mouths[shape])}
+          display={narration.display}
+          onChange={(display) => onChange((current) => ({ ...current, display }))}
+        />
+      ) : null}
+
       {lines.length === 0 ? (
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={() => void importScript()} disabled={importing}>
@@ -476,5 +495,80 @@ export function NarrationPanel({
         </p>
       ) : null}
     </section>
+  )
+}
+
+/** O avatar aparece falando no vídeo: liga/desliga, posição e tamanho. */
+function AvatarDisplayFields({
+  hasMouths,
+  display,
+  onChange
+}: {
+  hasMouths: boolean
+  display: AvatarDisplay | undefined
+  onChange: (display: AvatarDisplay) => void
+}) {
+  const current = display ?? { ...DEFAULT_AVATAR_DISPLAY, show: false }
+  if (!hasMouths) {
+    return (
+      <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+        Para o avatar aparecer falando no vídeo, crie as bocas dele em{' '}
+        <Link href="/avatares" className="font-medium text-primary underline-offset-4 hover:underline">
+          Avatares
+        </Link>
+        .
+      </p>
+    )
+  }
+  return (
+    <div className="space-y-3 rounded-lg border p-3">
+      <label className="flex items-center gap-2 text-sm font-medium">
+        <input
+          type="checkbox"
+          checked={current.show}
+          onChange={(event) => onChange({ ...current, show: event.target.checked })}
+          className="size-4 accent-primary"
+        />
+        Mostrar o avatar falando no vídeo
+      </label>
+      {current.show ? (
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <FieldLabel htmlFor="avatar-position">Posição</FieldLabel>
+            <Select
+              value={current.position}
+              onValueChange={(value) => onChange({ ...current, position: value as AvatarPosition })}
+              items={POSITION_ITEMS}
+            >
+              <SelectTrigger id="avatar-position" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {POSITION_ITEMS.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <label className="space-y-1 text-sm">
+            <span className="block font-medium">Tamanho</span>
+            <span className="flex items-center gap-2">
+              <input
+                type="range"
+                min={0.15}
+                max={0.9}
+                step={0.05}
+                value={current.size}
+                onChange={(event) => onChange({ ...current, size: Number(event.target.value) })}
+                className="flex-1 accent-primary"
+              />
+              <span className="w-11 text-right font-mono text-xs">{Math.round(current.size * 100)}%</span>
+            </span>
+          </label>
+        </div>
+      ) : null}
+    </div>
   )
 }

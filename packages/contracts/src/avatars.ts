@@ -1,4 +1,5 @@
 import { Type, type Static } from '@sinclair/typebox'
+import type { MouthShape } from './lipsync'
 
 /** Uma gravação da voz do criador, guardada como áudio WAV na Biblioteca. */
 export interface VoiceSample {
@@ -23,6 +24,8 @@ export interface Avatar {
    * da clonagem: a próxima fala gerada clona de novo.
    */
   voiceClone: { provider: 'elevenlabs'; createdAt: string; upToDate: boolean } | null
+  /** Imagem (asset) de cada formato de boca; o avatar fala no vídeo quando tem as de A a F. */
+  mouths: Partial<Record<MouthShape, string>>
   createdAt: string
   updatedAt: string
 }
@@ -33,10 +36,29 @@ export const AvatarCreateSchema = Type.Object(
 )
 export type AvatarCreate = Static<typeof AvatarCreateSchema>
 
+const MouthImage = Type.Optional(Type.Union([Type.String({ minLength: 1 }), Type.Null()]))
+
 export const AvatarPatchSchema = Type.Object(
   {
     name: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
-    imageAssetId: Type.Optional(Type.Union([Type.String({ minLength: 1 }), Type.Null()]))
+    imageAssetId: Type.Optional(Type.Union([Type.String({ minLength: 1 }), Type.Null()])),
+    /** Troca as bocas informadas; `null` tira a imagem daquele formato. */
+    mouths: Type.Optional(
+      Type.Object(
+        {
+          X: MouthImage,
+          A: MouthImage,
+          B: MouthImage,
+          C: MouthImage,
+          D: MouthImage,
+          E: MouthImage,
+          F: MouthImage,
+          G: MouthImage,
+          H: MouthImage
+        },
+        { additionalProperties: false, minProperties: 1 }
+      )
+    )
   },
   { additionalProperties: false, minProperties: 1 }
 )

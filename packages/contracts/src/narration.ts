@@ -1,4 +1,5 @@
 import { Type, type Static } from '@sinclair/typebox'
+import { AvatarDisplaySchema } from './lipsync'
 
 /**
  * Uma fala do vídeo: o texto do roteiro e o áudio dela (gravado pelo criador ou gerado com a
@@ -26,7 +27,9 @@ export const NarrationSchema = Type.Object(
     /** Avatar dono da voz (e, na fase do bonequinho, da imagem que fala). */
     avatarId: Type.Union([Type.String(), Type.Null()]),
     volume: Type.Number({ minimum: 0, maximum: 2 }),
-    lines: Type.Array(NarrationLineSchema, { maxItems: 200 })
+    lines: Type.Array(NarrationLineSchema, { maxItems: 200 }),
+    /** O avatar aparece falando no vídeo (precisa das bocas em Avatares). */
+    display: Type.Optional(AvatarDisplaySchema)
   },
   { additionalProperties: false }
 )

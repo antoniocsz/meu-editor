@@ -15,6 +15,7 @@ import {
   type VideoOverlay
 } from '@saas/contracts'
 import { Button } from '@/components/ui/button'
+import { TalkingAvatar } from './talking-avatar'
 
 /** Controle do player para a linha do tempo (clique na régua, "usar tempo atual"). */
 export type PreviewControls = {
@@ -292,6 +293,10 @@ export function PreviewPlayer({
             Adicione clipes para pré-visualizar
           </div>
         )}
+
+        {narration?.avatarId && narration.display?.show ? (
+          <TalkingAvatar narration={narration} time={time} width={width} height={height} />
+        ) : null}
 
         {activeOverlay ? (
           <OverlayView overlay={activeOverlay} time={time} width={width} height={height} />

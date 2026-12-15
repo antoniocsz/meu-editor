@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ImageIcon, Trash2, UserRound } from 'lucide-react'
 import { VOICE_SAMPLE_LIMITS, type Asset, type Avatar } from '@saas/contracts'
 import { VoiceRecorder } from '@/components/avatars/voice-recorder'
+import { MouthsCard } from '@/components/avatars/mouths-card'
 import { useToast } from '@/components/toast'
 import { api, errorMessage } from '@/lib/api'
 import { useUndoableDelete } from '@/lib/use-undoable-delete'
@@ -417,6 +418,8 @@ export default function AvatarsPage() {
                 ) : null}
               </CardContent>
             </Card>
+
+            <MouthsCard avatar={selected} onChange={replace} onError={setError} />
           </div>
         ) : null}
       </div>

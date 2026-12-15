@@ -88,7 +88,17 @@
   valida o tipo pelos bytes, converte com FFmpeg para WAV mono 44,1 kHz e recusa < 3 s, > 5 min
   ou volume médio < -50 dB. Página `/avatares` com gravador (sem eco/ruído/ganho automático,
   medidor, ouvir antes de salvar). Desktop libera só `media` de áudio vindo da página do editor.
-  Próximo: bonequinho 2D falando (Rhubarb).
+  Próximo: avatar 3D (VRM) ou realista por API, se fizer falta.
+- Feito: bonequinho falando (task 73) — `packages/contracts/src/lipsync.ts` (formatos X, A–H do
+  Rhubarb, `mouthAsset` com substituição, `shapeAt`, `mouthTimeline`, `avatarBox` usado no player e
+  no render). `Avatar.mouths` (`avatars.mouths_json`, migração v7). `modules/lipsync`: Rhubarb 1.14
+  (MIT) baixado sob demanda em `DATA_DIR/rhubarb` (tamanho + SHA-256), roda com `-r phonetic`
+  (o padrão só entende inglês) e saída em arquivo; sem ele ou se falhar, boca pelo volume (12 qps,
+  relativo ao p90). `GET /api/assets/:id/mouth-cues` com cache em `cache/lipsync`. Render: lista
+  `ffconcat` de PNGs (duração por trecho) → `fps=30,scale` → `overlay` antes de legendas/destaques.
+  Web: card "Bocas" em Avatares (bonequinho SVG → 9 PNGs no navegador, envio por boca, testar com a
+  voz, baixar Rhubarb), "Mostrar o avatar" com posição/tamanho em Falas, `TalkingAvatar` no player.
+  Rhubarb real só baixado e conferido (hash); a execução dele não foi testada aqui.
 - Feito: falas do roteiro (task 72) — `VideoProject.narration` (avatar, volume, falas com
   áudio/início/duração/`spokenText`/origem). `modules/avatars/elevenlabs.ts` + `speech.routes.ts`:
   `POST /api/avatars/:id/speak` clona a voz uma vez (de novo quando as amostras mudam, apagando a

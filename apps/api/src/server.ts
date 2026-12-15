@@ -19,6 +19,7 @@ import { registerBeatRoutes, type BeatDeps } from './modules/beats/routes'
 import { registerOpenverseRoutes, type OpenverseDeps } from './modules/openverse/routes'
 import { registerAvatarRoutes } from './modules/avatars/routes'
 import { registerSpeechRoutes, type SpeechDeps } from './modules/avatars/speech.routes'
+import { registerLipSyncRoutes, type LipSyncDeps } from './modules/lipsync/routes'
 
 export interface BuildAppOptions {
   db?: Db
@@ -30,6 +31,7 @@ export interface BuildAppOptions {
   /** Acesso à internet trocável nos testes do Openverse. */
   openverse?: OpenverseDeps
   speech?: SpeechDeps
+  lipsync?: LipSyncDeps
 }
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
@@ -169,6 +171,7 @@ export function buildApp(options: BuildAppOptions = {}) {
   registerOpenverseRoutes(app, db, options.openverse)
   registerAvatarRoutes(app, db)
   registerSpeechRoutes(app, db, options.speech)
+  registerLipSyncRoutes(app, db, options.lipsync)
 
   if (!options.db) {
     app.addHook('onClose', async () => {
