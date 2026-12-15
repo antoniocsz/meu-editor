@@ -17,6 +17,7 @@ import { registerProviderRoutes } from './modules/providers/routes'
 import { registerTranscriptionRoutes, type TranscriptionDeps } from './modules/transcription/routes'
 import { registerBeatRoutes, type BeatDeps } from './modules/beats/routes'
 import { registerOpenverseRoutes, type OpenverseDeps } from './modules/openverse/routes'
+import { registerAvatarRoutes } from './modules/avatars/routes'
 
 export interface BuildAppOptions {
   db?: Db
@@ -164,6 +165,7 @@ export function buildApp(options: BuildAppOptions = {}) {
   registerTranscriptionRoutes(app, db, options.transcription)
   registerBeatRoutes(app, db, options.beats)
   registerOpenverseRoutes(app, db, options.openverse)
+  registerAvatarRoutes(app, db)
 
   if (!options.db) {
     app.addHook('onClose', async () => {

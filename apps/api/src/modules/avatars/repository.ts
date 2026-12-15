@@ -1,0 +1,135 @@
+import { randomUUID } from 'node:crypto'
+import { DomainError, NotFoundError } from '@saas/contracts'
+import type { Avatar, AvatarPatch, VoiceSample } from '@saas/contracts'
+import type { Db } from '../../storage'
+
+const now = () => new Date().toISOString()
+
+type AvatarRow = {
+  id: string
+  name: string
+  image_asset_id: string | null
+  created_at: string
+  updated_at: string
+}
+
+type SampleRow = {
+  avatar_id: string
+  asset_id: string
+  name: string
+  duration_seconds: number | null
+  created_at: string
+}
+
+/** Erro de entrada que a rota devolve como 400 (ex.: imagem que não é imagem). */
+export class AvatarInputError extends DomainError {}
+
+function samplesFor(db: Db, ids: string[]): Map<string, VoiceSample[]> {
+  const byAvatar = new Map<string, VoiceSample[]>(ids.map((id) => [id, []]))
+  if (ids.length === 0) return byAvatar
+  const rows = db
+    .prepare(
+      `SELECT s.avatar_id, s.asset_id, a.name, a.duration_seconds, a.created_at
+         FROM avatar_voice_samples s JOIN assets a ON a.id = s.asset_id
+        WHERE s.avatar_id IN (${ids.map(() => '?').join(',')})
+        ORDER BY s.position, a.created_at`
+    )
+    .all(...ids) as SampleRow[]
+  for (const row of rows) {
+    byAvatar.get(row.avatar_id)?.push({
+      assetId: row.asset_id,
+      name: row.name,
+      durationSeconds: row.duration_seconds,
+      createdAt: row.created_at
+    })
+  }
+  return byAvatar
+}
+
+function avatarFrom(row: AvatarRow, voiceSamples: VoiceSample[]): Avatar {
+  const total = voiceSamples.reduce((sum, sample) => sum + (sample.durationSeconds ?? 0), 0)
+  return {
+    id: row.id,
+    name: row.name,
+    imageAssetId: row.image_asset_id,
+    voiceSamples,
+    voiceSeconds: Number(total.toFixed(2)),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  }
+}
+
+export function listAvatars(db: Db): Avatar[] {
+  const rows = db.prepare('SELECT * FROM avatars ORDER BY created_at, id').all() as AvatarRow[]
+  const samples = samplesFor(
+    db,
+    rows.map((row) => row.id)
+  )
+  return rows.map((row) => avatarFrom(row, samples.get(row.id) ?? []))
+}
+
+export function getAvatar(db: Db, id: string): Avatar {
+  const row = db.prepare('SELECT * FROM avatars WHERE id = ?').get(id) as AvatarRow | undefined
+  if (!row) throw new NotFoundError(`avatar não encontrado: ${id}`)
+  return avatarFrom(row, samplesFor(db, [id]).get(id) ?? [])
+}
+
+function assertImage(db: Db, assetId: string | null) {
+  if (!assetId) return
+  const row = db.prepare('SELECT mime FROM assets WHERE id = ?').get(assetId) as
+    | { mime: string }
+    | undefined
+  if (!row) throw new NotFoundError(`asset não encontrado: ${assetId}`)
+  if (!row.mime.startsWith('image/')) throw new AvatarInputError('a imagem do avatar precisa ser uma imagem')
+}
+
+export function createAvatar(db: Db, name: string): Avatar {
+  const id = randomUUID()
+  const at = now()
+  db.prepare('INSERT INTO avatars (id, name, image_asset_id, created_at, updated_at) VALUES (?,?,?,?,?)').run(
+    id,
+    name.trim(),
+    null,
+    at,
+    at
+  )
+  return getAvatar(db, id)
+}
+
+export function updateAvatar(db: Db, id: string, patch: AvatarPatch): Avatar {
+  const current = getAvatar(db, id)
+  const imageAssetId = patch.imageAssetId === undefined ? current.imageAssetId : patch.imageAssetId
+  assertImage(db, imageAssetId)
+  const name = patch.name?.trim() || current.name
+  db.prepare('UPDATE avatars SET name = ?, image_asset_id = ?, updated_at = ? WHERE id = ?').run(
+    name,
+    imageAssetId,
+    now(),
+    id
+  )
+  return getAvatar(db, id)
+}
+
+/** Remove o avatar; as gravações e a imagem continuam na Biblioteca. */
+export function deleteAvatar(db: Db, id: string) {
+  const result = db.prepare('DELETE FROM avatars WHERE id = ?').run(id)
+  if (Number(result.changes) === 0) throw new NotFoundError(`avatar não encontrado: ${id}`)
+}
+
+export function addVoiceSample(db: Db, avatarId: string, assetId: string) {
+  const row = db
+    .prepare('SELECT COALESCE(MAX(position), -1) + 1 AS next FROM avatar_voice_samples WHERE avatar_id = ?')
+    .get(avatarId) as { next: number }
+  db.prepare('INSERT INTO avatar_voice_samples (avatar_id, asset_id, position) VALUES (?,?,?)').run(
+    avatarId,
+    assetId,
+    row.next
+  )
+  db.prepare('UPDATE avatars SET updated_at = ? WHERE id = ?').run(now(), avatarId)
+}
+
+export function hasVoiceSample(db: Db, avatarId: string, assetId: string) {
+  return Boolean(
+    db.prepare('SELECT 1 AS ok FROM avatar_voice_samples WHERE avatar_id = ? AND asset_id = ?').get(avatarId, assetId)
+  )
+}

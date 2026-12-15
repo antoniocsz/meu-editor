@@ -247,6 +247,26 @@ const ASSET_CREDIT = `
     ALTER TABLE assets ADD COLUMN credit_json TEXT;
 `
 
+/**
+ * Avatares reutilizáveis. As amostras de voz são assets de áudio: apagar o arquivo na Biblioteca
+ * tira a amostra do avatar (CASCADE) e apagar a imagem só deixa o avatar sem imagem (SET NULL).
+ */
+const AVATARS = `
+    CREATE TABLE IF NOT EXISTS avatars (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      image_asset_id TEXT REFERENCES assets(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS avatar_voice_samples (
+      avatar_id TEXT NOT NULL REFERENCES avatars(id) ON DELETE CASCADE,
+      asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      PRIMARY KEY (avatar_id, asset_id)
+    );
+`
+
 /** Versões aplicadas em ordem; `IF NOT EXISTS` torna v1 segura em bancos antigos. */
 export const MIGRATIONS: Migration[] = [
   {
@@ -268,6 +288,11 @@ export const MIGRATIONS: Migration[] = [
     version: 4,
     name: 'asset-credit',
     up: (db) => db.exec(ASSET_CREDIT)
+  },
+  {
+    version: 5,
+    name: 'avatars',
+    up: (db) => db.exec(AVATARS)
   }
 ]
 

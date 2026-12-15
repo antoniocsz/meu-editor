@@ -400,8 +400,15 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => quitApp())
 
   app.whenReady().then(async () => {
-    // Nenhuma tela do editor precisa de câmera, microfone, localização ou notificações.
-    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+    // Só o microfone (para gravar a voz dos avatares), e só para a página do próprio editor;
+    // câmera, localização e notificações continuam recusadas.
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
+      if (permission === 'media') {
+        const types = 'mediaTypes' in details ? (details.mediaTypes ?? []) : []
+        const fromEditor = Boolean(webOrigin) && details.requestingUrl.startsWith(`${webOrigin}/`)
+        callback(fromEditor && types.length > 0 && types.every((type) => type === 'audio'))
+        return
+      }
       callback(permission === 'clipboard-sanitized-write' || permission === 'fullscreen')
     })
     buildMenu()

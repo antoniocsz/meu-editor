@@ -28,6 +28,9 @@ local-first — roda no seu computador, como app desktop (Electron) ou no navega
 - **Mídia livre (Openverse)** — na Biblioteca, busque imagens e músicas com licença aberta
   (por padrão, só as que permitem uso comercial e modificação) e importe com um clique. Autor e
   licença ficam guardados no arquivo, com "Copiar crédito" para a descrição do vídeo.
+- **Avatares** — crie o personagem dos seus vídeos (nome e imagem) e grave a sua voz direto
+  no microfone, lendo textos prontos, ou envie um áudio. Cada gravação vira WAV mono e fica
+  guardada no avatar e na Biblioteca; a meta é 1 minuto de fala para clonar a voz depois.
 - **Animação dos destaques** — cada destaque pode entrar e sair com Surgir, Subir ou Pop
   (curvas suaves, entrada ~0,3 s e saída ~0,2 s), igual na prévia e no MP4.
 - **Batidas da música** — ao escolher a trilha, o app acha o andamento (BPM) e as batidas e

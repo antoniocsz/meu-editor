@@ -3,17 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
-import {
-  Bot,
-  Clapperboard,
-  CornerDownLeft,
-  FileText,
-  LibraryBig,
-  Plus,
-  Search,
-  Settings,
-  type LucideIcon
-} from 'lucide-react'
+import { Bot, Clapperboard, CornerDownLeft, FileText, LibraryBig, Plus, Search, Settings, UserRound, type LucideIcon } from 'lucide-react'
 import type { Content } from '@saas/contracts'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -85,6 +75,7 @@ export function CommandPalette({
       { id: 'new', label: 'Nova edição', hint: `${mod}+N`, icon: Plus, group: 'Ações', run: onNewEdition },
       { id: 'home', label: 'Ir para Edições', icon: Clapperboard, group: 'Ações', run: go('/') },
       { id: 'assets', label: 'Ir para Biblioteca', icon: LibraryBig, group: 'Ações', run: go('/assets') },
+      { id: 'avatars', label: 'Ir para Avatares', icon: UserRound, group: 'Ações', run: go('/avatares') },
       { id: 'agents', label: 'Ir para Assistentes', icon: Bot, group: 'Ações', run: go('/agentes') },
       {
         id: 'settings',

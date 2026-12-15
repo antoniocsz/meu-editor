@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
-import { Bot, Clapperboard, LibraryBig, Menu, Search, Settings, X } from 'lucide-react'
+import { Bot, Clapperboard, LibraryBig, Menu, Search, Settings, UserRound, X } from 'lucide-react'
 import { CommandPalette, modKey } from '@/components/command-palette'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 const NAV_ITEMS = [
   { href: '/', label: 'Edições', icon: Clapperboard },
   { href: '/assets', label: 'Biblioteca', icon: LibraryBig },
+  { href: '/avatares', label: 'Avatares', icon: UserRound },
   { href: '/agentes', label: 'Assistentes', icon: Bot },
   { href: '/configuracoes', label: 'Configurações', icon: Settings }
 ] as const

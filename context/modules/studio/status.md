@@ -82,6 +82,13 @@
   (migração v4) → `Asset.credit`; Biblioteca mostra autor/licença com "Copiar crédito"; o pacote do
   render traz `credits` dos arquivos usados. Limite conhecido: o bloqueio de rede privada olha o
   nome/IP do endereço, não o IP resolvido por DNS.
+- Feito: avatar e voz (task 71) — `modules/avatars/{repository,voice,routes}.ts`, migração v5
+  (`avatars`, `avatar_voice_samples` com FK: apagar o arquivo tira a amostra, apagar a imagem só
+  solta o vínculo, apagar o avatar mantém as gravações). `POST /api/avatars/:id/voice-samples`
+  valida o tipo pelos bytes, converte com FFmpeg para WAV mono 44,1 kHz e recusa < 3 s, > 5 min
+  ou volume médio < -50 dB. Página `/avatares` com gravador (sem eco/ruído/ganho automático,
+  medidor, ouvir antes de salvar). Desktop libera só `media` de áudio vindo da página do editor.
+  Próximo: falas do roteiro com a voz (gravar ou clonar) e bonequinho 2D falando (Rhubarb).
 - Feito: animação dos destaques (task 69) — `overlay.animation` opcional (`none` | `fade` |
   `rise` | `pop`; sem o campo = seco, como antes). `packages/contracts/src/overlay-motion.ts` tem as
   curvas uma vez: `overlayMotionExpr` gera expressões do FFmpeg (`alpha`, `y`, `fontsize` por quadro
