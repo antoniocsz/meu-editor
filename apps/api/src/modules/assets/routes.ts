@@ -3,6 +3,9 @@ import { fileTypeFromBuffer } from 'file-type'
 import {
   ASSET_KINDS,
   AssetPatchSchema,
+  avatarStyle,
+  avatarStyleCredit,
+  type AssetCredit,
   type AssetKind,
   type AssetPatch
 } from '@saas/contracts'
@@ -163,6 +166,17 @@ export function registerAssetsRoutes(app: FastifyInstance, db: Db) {
       reply.code(415)
       return { error: 'thumbnail precisa ser imagem' }
     }
+    // Crédito só de origem conhecida: o servidor monta a partir da própria tabela de estilos.
+    const creditField = field(fields, 'credit')
+    let credit: AssetCredit | null = null
+    if (creditField) {
+      const style = creditField.startsWith('dicebear:') ? avatarStyle(creditField.slice('dicebear:'.length)) : null
+      if (!style) {
+        reply.code(400)
+        return { error: `crédito desconhecido: ${creditField}` }
+      }
+      credit = avatarStyleCredit(style)
+    }
     const tags = String(field(fields, 'tags') ?? '')
       .split(',')
       .map((tag) => tag.trim())
@@ -184,6 +198,7 @@ export function registerAssetsRoutes(app: FastifyInstance, db: Db) {
         height: metadata.height,
         durationSeconds: metadata.durationSeconds,
         tags,
+        credit,
         fileName: saved.fileName
       })
       reply.code(201)

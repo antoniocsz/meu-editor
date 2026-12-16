@@ -356,12 +356,29 @@ export function exportDirFor(contentId: string) {
 }
 
 /** Créditos (autoria e licença) dos arquivos de terceiros usados no vídeo, sem repetir. */
+/** Imagens do avatar que aparece no vídeo (bocas), para o crédito do estilo. */
+function avatarAssetIds(db: Db, project: VideoProject): string[] {
+  const narration = project.narration
+  if (!narration?.avatarId || !narration.display?.show) return []
+  try {
+    return Object.values(getAvatar(db, narration.avatarId).mouths)
+  } catch {
+    return []
+  }
+}
+
 export function projectCredits(db: Db, project: VideoProject) {
-  const ids = [...new Set([...project.clips.map((clip) => clip.assetId), project.audioAssetId ?? ''])].filter(Boolean)
+  const ids = [
+    ...new Set([...project.clips.map((clip) => clip.assetId), project.audioAssetId ?? '', ...avatarAssetIds(db, project)])
+  ].filter(Boolean)
+  const seen = new Set<string>()
   return ids.flatMap((id) => {
     try {
       const credit = getAsset(db, id).credit
-      return credit ? [credit] : []
+      // As 9 bocas do mesmo estilo têm o mesmo crédito: entra uma vez.
+      if (!credit || seen.has(credit.attribution)) return []
+      seen.add(credit.attribution)
+      return [credit]
     } catch {
       return []
     }

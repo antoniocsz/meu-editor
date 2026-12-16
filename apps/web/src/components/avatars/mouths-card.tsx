@@ -1,9 +1,12 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Download, Loader2, Play, Square, Trash2, Upload, Wand2 } from 'lucide-react'
+import { Dices, Download, Loader2, Play, Square, Trash2, Upload, Wand2 } from 'lucide-react'
 import {
+  AVATAR_STYLES,
   MOUTH_LABELS,
+  licenseLabel,
+  type AvatarStyle,
   MOUTH_SHAPES,
   REQUIRED_MOUTHS,
   mouthAsset,
@@ -20,6 +23,10 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { DEFAULT_PUPPET, puppetSvg, svgToPng, type PuppetColors } from './puppet'
+import { DICEBEAR_SIZE, dicebearSvg, loadDicebear, randomSeeds } from './dicebear'
+
+type DicebearLib = Awaited<ReturnType<typeof loadDicebear>>
+const GALLERY_SIZE = 8
 
 const fileUrl = (assetId: string) => `/api/assets/${assetId}/file`
 const svgUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
@@ -102,7 +109,12 @@ export function MouthsCard({
   onChange: (avatar: Avatar) => void
   onError: (message: string | null) => void
 }) {
+  const [source, setSource] = useState<'puppet' | 'dicebear'>('puppet')
   const [colors, setColors] = useState<PuppetColors>(DEFAULT_PUPPET)
+  const [lib, setLib] = useState<DicebearLib | null>(null)
+  const [style, setStyle] = useState<AvatarStyle>(AVATAR_STYLES[0]!)
+  const [seeds, setSeeds] = useState<string[]>(() => randomSeeds(GALLERY_SIZE))
+  const [seed, setSeed] = useState<string | null>(null)
   const [frame, setFrame] = useState(0)
   const [creating, setCreating] = useState(false)
   const [uploading, setUploading] = useState<MouthShape | null>(null)
@@ -118,7 +130,22 @@ export function MouthsCard({
     const timer = setInterval(() => setFrame((value) => (value + 1) % PREVIEW_LOOP.length), 140)
     return () => clearInterval(timer)
   }, [])
-  const previewSvg = useMemo(() => svgUrl(puppetSvg(colors, PREVIEW_LOOP[frame] ?? 'X')), [colors, frame])
+  useEffect(() => {
+    if (source !== 'dicebear' || lib) return
+    loadDicebear()
+      .then(setLib)
+      .catch((err) => onError(errorMessage(err)))
+  }, [source, lib, onError])
+  const currentSeed = seed ?? seeds[0] ?? 'avatar'
+  const previewSvg = useMemo(() => {
+    const shape = PREVIEW_LOOP[frame] ?? 'X'
+    if (source === 'dicebear') return lib ? svgUrl(dicebearSvg(lib, style, currentSeed, shape)) : null
+    return svgUrl(puppetSvg(colors, shape))
+  }, [source, lib, style, currentSeed, colors, frame])
+  const gallery = useMemo(
+    () => (lib ? seeds.map((value) => ({ seed: value, url: svgUrl(dicebearSvg(lib, style, value, 'X')) })) : []),
+    [lib, style, seeds]
+  )
 
   useEffect(
     () => () => {
@@ -132,21 +159,28 @@ export function MouthsCard({
     onChange(await api.patch<Avatar>(`/api/avatars/${avatar.id}`, body))
   }
 
-  const uploadPng = async (blob: Blob, name: string) => {
+  const uploadPng = async (blob: Blob, name: string, credit?: string) => {
     const data = new FormData()
-    data.set('file', new File([blob], name, { type: blob.type || 'image/png' }))
+    // O crédito vai antes do arquivo: o servidor lê os campos na ordem em que chegam.
+    if (credit) data.set('credit', credit)
     data.set('tags', 'avatar,boca')
+    data.set('file', new File([blob], name, { type: blob.type || 'image/png' }))
     return api.upload<Asset>('/api/assets', data)
   }
 
-  const createPuppet = async () => {
+  /** Gera as 9 bocas (bonequinho pronto ou estilo DiceBear) e liga ao avatar. */
+  const createMouths = async () => {
     setCreating(true)
     onError(null)
     try {
+      const dicebear = source === 'dicebear' ? (lib ?? (await loadDicebear())) : null
       const mouths: Partial<Record<MouthShape, string>> = {}
       for (const shape of MOUTH_SHAPES) {
-        const png = await svgToPng(puppetSvg(colors, shape))
-        mouths[shape] = (await uploadPng(png, `${avatar.name} - boca ${shape}.png`)).id
+        const png = dicebear
+          ? await svgToPng(dicebearSvg(dicebear, style, currentSeed, shape), { width: DICEBEAR_SIZE, height: DICEBEAR_SIZE })
+          : await svgToPng(puppetSvg(colors, shape))
+        const credit = dicebear ? `dicebear:${style.id}` : undefined
+        mouths[shape] = (await uploadPng(png, `${avatar.name} - boca ${shape}.png`, credit)).id
       }
       await patch({ mouths, imageAssetId: mouths.X ?? null })
     } catch (err) {
@@ -217,42 +251,139 @@ export function MouthsCard({
         <p className="text-sm text-muted-foreground">
           {ready
             ? 'Pronto: nas edições, ligue "Mostrar o avatar" em Falas e ele aparece falando no vídeo.'
-            : `O avatar fala trocando a imagem da boca. Use o bonequinho pronto ou envie uma imagem por formato (faltam: ${missing.join(', ')}).`}
+            : `O avatar fala trocando a imagem da boca. Use o bonequinho pronto, um estilo do DiceBear ou envie uma imagem por formato (faltam: ${missing.join(', ')}).`}
         </p>
+
+        <div className="flex flex-wrap gap-1 rounded-lg border p-1" role="tablist" aria-label="Origem do desenho">
+          {(
+            [
+              ['puppet', 'Bonequinho pronto'],
+              ['dicebear', 'Estilos do DiceBear']
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={source === value}
+              onClick={() => setSource(value)}
+              className={cn(
+                'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                source === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
 
         <div className="grid gap-5 md:grid-cols-[12rem_minmax(0,1fr)]">
           <div className="space-y-2">
-            <img src={previewSvg} alt="Prévia do bonequinho falando" className="aspect-[4/5] w-full rounded-lg border bg-muted/40" />
+            {previewSvg ? (
+              <img
+                src={previewSvg}
+                alt="Prévia do avatar falando"
+                className={cn(
+                  'w-full rounded-lg border bg-muted/40 object-contain',
+                  source === 'puppet' ? 'aspect-[4/5]' : 'aspect-square'
+                )}
+              />
+            ) : (
+              <div className="grid aspect-square w-full place-items-center rounded-lg border bg-muted/40">
+                <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden="true" />
+              </div>
+            )}
           </div>
-          <div className="space-y-3">
-            <p className="text-sm font-medium">Bonequinho pronto</p>
-            <div className="flex flex-wrap gap-4">
-              {(
-                [
-                  ['skin', 'Pele'],
-                  ['hair', 'Cabelo'],
-                  ['shirt', 'Camisa']
-                ] as const
-              ).map(([key, label]) => (
-                <label key={key} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="color"
-                    value={colors[key]}
-                    onChange={(event) => setColors((current) => ({ ...current, [key]: event.target.value }))}
-                    className="size-9 cursor-pointer rounded-md border bg-transparent p-0.5"
-                  />
-                  {label}
-                </label>
-              ))}
+          {source === 'puppet' ? (
+            <div className="space-y-3">
+              <p className="text-sm font-medium">Bonequinho pronto</p>
+              <div className="flex flex-wrap gap-4">
+                {(
+                  [
+                    ['skin', 'Pele'],
+                    ['hair', 'Cabelo'],
+                    ['shirt', 'Camisa']
+                  ] as const
+                ).map(([key, label]) => (
+                  <label key={key} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="color"
+                      value={colors[key]}
+                      onChange={(event) => setColors((current) => ({ ...current, [key]: event.target.value }))}
+                      className="size-9 cursor-pointer rounded-md border bg-transparent p-0.5"
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+              <Button onClick={() => void createMouths()} disabled={creating}>
+                {creating ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Wand2 aria-hidden="true" />}
+                {creating ? 'Criando as bocas…' : ready ? 'Trocar pelo bonequinho' : 'Usar este bonequinho'}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Cria as 9 bocas com fundo transparente e usa o rosto em repouso como imagem do avatar.
+              </p>
             </div>
-            <Button onClick={() => void createPuppet()} disabled={creating}>
-              {creating ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Wand2 aria-hidden="true" />}
-              {creating ? 'Criando as bocas…' : ready ? 'Trocar pelo bonequinho' : 'Usar este bonequinho'}
-            </Button>
-            <p className="text-xs text-muted-foreground">
-              Cria as 9 bocas com fundo transparente e usa o rosto em repouso como imagem do avatar.
-            </p>
-          </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-1.5" aria-label="Estilo">
+                {AVATAR_STYLES.map((item) => (
+                  <Button
+                    key={item.id}
+                    size="sm"
+                    variant={item.id === style.id ? 'default' : 'outline'}
+                    aria-pressed={item.id === style.id}
+                    onClick={() => setStyle(item)}
+                  >
+                    {item.title}
+                  </Button>
+                ))}
+              </div>
+              <ul className="grid grid-cols-4 gap-2 sm:grid-cols-8">
+                {gallery.map((item) => (
+                  <li key={item.seed}>
+                    <button
+                      type="button"
+                      onClick={() => setSeed(item.seed)}
+                      aria-label="Escolher este personagem"
+                      aria-pressed={item.seed === currentSeed}
+                      className={cn(
+                        'block aspect-square w-full overflow-hidden rounded-md border bg-muted/40 transition hover:border-primary',
+                        item.seed === currentSeed && 'ring-2 ring-primary'
+                      )}
+                    >
+                      <img src={item.url} alt="" className="size-full object-contain" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button onClick={() => void createMouths()} disabled={creating || !lib}>
+                  {creating ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Wand2 aria-hidden="true" />}
+                  {creating ? 'Criando as bocas…' : 'Usar este personagem'}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setSeeds(randomSeeds(GALLERY_SIZE))
+                    setSeed(null)
+                  }}
+                >
+                  <Dices aria-hidden="true" />
+                  Sortear outros
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {style.title} por {style.creator} ·{' '}
+                <a href={style.licenseUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                  {licenseLabel(style.license, style.licenseVersion)}
+                </a>
+                {style.license === 'by'
+                  ? '. Pede crédito ao autor: ele fica guardado nas imagens e entra em "Copiar crédito" e nos créditos do vídeo.'
+                  : '. Pode usar à vontade; o crédito fica guardado nas imagens mesmo assim.'}
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="space-y-2">

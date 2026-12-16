@@ -7,7 +7,8 @@ export type OpenverseKind = (typeof OPENVERSE_KINDS)[number]
 
 /** Autoria e licença de um arquivo de terceiros, guardadas no asset. */
 export interface AssetCredit {
-  source: 'openverse'
+  /** De onde veio: busca do Openverse ou estilo do DiceBear (avatares). */
+  source: 'openverse' | 'dicebear'
   sourceId: string
   title: string
   creator: string | null
@@ -64,6 +65,7 @@ export function licenseLabel(license: string, version?: string | null): string {
   const code = license.toLowerCase()
   if (code === 'cc0') return 'CC0'
   if (code === 'pdm') return 'Domínio público'
+  if (code === 'free') return 'Uso livre'
   if (code.startsWith('sampling')) return `CC ${code.toUpperCase()}${version ? ` ${version}` : ''}`
   return `CC ${code.toUpperCase()}${version ? ` ${version}` : ''}`
 }

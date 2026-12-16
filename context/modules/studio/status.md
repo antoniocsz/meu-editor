@@ -89,6 +89,11 @@
   ou volume médio < -50 dB. Página `/avatares` com gravador (sem eco/ruído/ganho automático,
   medidor, ouvir antes de salvar). Desktop libera só `media` de áudio vindo da página do editor.
   Próximo: avatar 3D (VRM) ou realista por API, se fizer falta.
+- Feito: avatares do DiceBear (task 74) — `@dicebear/core` + `@dicebear/collection` 9 (a coleção
+  pede o core 9; o 11 não casa), carregados só ao abrir a aba. `contracts/avatar-styles.ts` liga as
+  bocas de 7 estilos aos formatos (A–H, X; Toon Head e Personas têm poucas bocas e repetem).
+  Upload aceita `credit=dicebear:<estilo>` (campo antes do arquivo) e o servidor monta o crédito;
+  `projectCredits` inclui as bocas do avatar visível, sem repetir a atribuição.
 - Feito: bonequinho falando (task 73) — `packages/contracts/src/lipsync.ts` (formatos X, A–H do
   Rhubarb, `mouthAsset` com substituição, `shapeAt`, `mouthTimeline`, `avatarBox` usado no player e
   no render). `Avatar.mouths` (`avatars.mouths_json`, migração v7). `modules/lipsync`: Rhubarb 1.14

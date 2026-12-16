@@ -15,6 +15,8 @@ import {
 import { buildApp } from '../../server'
 import { openDb, type Db } from '../../storage'
 import { parseRhubarb } from './engine'
+import { projectCredits } from '../render/renderer'
+import type { VideoProject } from '@saas/contracts'
 import { cuesFromVolume, VOLUME_FPS } from './volume'
 
 const tempData = fs.mkdtempSync(path.join(os.tmpdir(), 'lipsync-'))
@@ -180,6 +182,41 @@ describe('bocas na API', () => {
 
     await app.inject({ method: 'DELETE', url: `/api/assets/${red.id}` })
     expect((await app.inject({ method: 'GET', url: `/api/avatars/${avatar.id}` })).json().mouths).toEqual({})
+  })
+
+  it('guarda o crédito do estilo DiceBear nas bocas e põe uma vez nos créditos do vídeo', async () => {
+    const png = make(['-f', 'lavfi', '-i', 'color=c=green:s=8x8', '-frames:v', '1'], 'png')
+    const withCredit = async (credit: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/assets',
+        headers: { 'content-type': `multipart/form-data; boundary=${BOUNDARY}` },
+        payload: Buffer.concat([
+          Buffer.from(`--${BOUNDARY}\r\nContent-Disposition: form-data; name="credit"\r\n\r\n${credit}\r\n`),
+          multipart('boca.png', 'image/png', png)
+        ])
+      })
+    const unknown = await withCredit('dicebear:nao-existe')
+    expect(unknown.statusCode).toBe(400)
+    const free = await withCredit('qualquer coisa')
+    expect(free.statusCode).toBe(400)
+
+    const a = (await withCredit('dicebear:adventurer')).json()
+    const b = (await withCredit('dicebear:adventurer')).json()
+    expect(a.credit).toMatchObject({ source: 'dicebear', creator: 'Lisa Wischofsky', license: 'by', licenseVersion: '4.0' })
+    expect(a.credit.attribution).toContain('CC BY 4.0')
+
+    const avatar = (await app.inject({ method: 'POST', url: '/api/avatars', payload: { name: 'Estilo' } })).json()
+    await app.inject({ method: 'PATCH', url: `/api/avatars/${avatar.id}`, payload: { mouths: { X: a.id, A: b.id } } })
+    const project = (show: boolean) =>
+      ({
+        clips: [],
+        captions: [],
+        overlays: [],
+        narration: { avatarId: avatar.id, volume: 1, lines: [], display: { show, position: 'bottom-right', size: 0.4 } }
+      }) as unknown as VideoProject
+    expect(projectCredits(db, project(true))).toHaveLength(1)
+    expect(projectCredits(db, project(false))).toHaveLength(0)
   })
 
   it('o status do Rhubarb diz o que falta', async () => {

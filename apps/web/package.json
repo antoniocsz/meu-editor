@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@dicebear/collection": "^9.4.3",
+    "@dicebear/core": "^9.4.3",
     "@saas/api-client": "workspace:*",
     "@saas/contracts": "workspace:*",
     "class-variance-authority": "^0.7.1",

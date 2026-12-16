@@ -36,7 +36,8 @@ local-first — roda no seu computador, como app desktop (Electron) ou no navega
   clonar voz pede o plano Starter ou acima). As falas entram na faixa "Voz", tocam no player,
   viram legendas com um clique e saem no MP4.
 - **Avatar falando no vídeo** — em Avatares, "Bocas" cria um bonequinho pronto (cores à escolha)
-  ou recebe uma imagem por formato de boca. Em Falas, "Mostrar o avatar falando" põe o avatar no
+  ou recebe uma imagem por formato de boca; a aba "Estilos do DiceBear" sorteia personagens de 7
+  estilos (Lorelei, Adventurer, Micah, Avataaars…), com o crédito do autor guardado. Em Falas, "Mostrar o avatar falando" põe o avatar no
   canto ou no centro, com a boca acompanhando a voz na prévia e no MP4. A boca segue o volume da
   voz; com o Rhubarb Lip Sync (MIT, baixado uma vez, ~83 MB) ela segue os sons da fala.
 - **Animação dos destaques** — cada destaque pode entrar e sair com Surgir, Subir ou Pop

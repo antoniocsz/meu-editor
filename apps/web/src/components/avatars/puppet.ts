@@ -102,7 +102,10 @@ export function puppetSvg(colors: PuppetColors, shape: MouthShape): string {
 }
 
 /** Desenha o SVG num canvas e devolve o PNG (transparente). */
-export async function svgToPng(svg: string): Promise<Blob> {
+export async function svgToPng(
+  svg: string,
+  size: { width: number; height: number } = PUPPET_SIZE
+): Promise<Blob> {
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
   try {
     const image = new Image()
@@ -110,11 +113,11 @@ export async function svgToPng(svg: string): Promise<Blob> {
     image.src = url
     await image.decode()
     const canvas = document.createElement('canvas')
-    canvas.width = PUPPET_SIZE.width
-    canvas.height = PUPPET_SIZE.height
+    canvas.width = size.width
+    canvas.height = size.height
     const context = canvas.getContext('2d')
     if (!context) throw new Error('canvas indisponível')
-    context.drawImage(image, 0, 0, PUPPET_SIZE.width, PUPPET_SIZE.height)
+    context.drawImage(image, 0, 0, size.width, size.height)
     return await new Promise<Blob>((resolve, reject) =>
       canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('falha ao gerar o PNG'))), 'image/png')
     )
