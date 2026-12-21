@@ -97,7 +97,8 @@ export function captionsFromLines(lines: NarrationLine[]): VideoCaption[] {
 
 /**
  * Painel "Falas": as falas do roteiro com a voz do avatar. Cada fala é gravada no microfone ou
- * gerada com a voz clonada (ElevenLabs) e entra na faixa "Voz" da linha do tempo.
+ * gerada com a voz do avatar (ElevenLabs ou OpenRouter, como escolhido em Avatares) e entra na
+ * faixa "Voz" da linha do tempo.
  */
 export function NarrationPanel({
   contentId,
@@ -116,7 +117,7 @@ export function NarrationPanel({
   onClose: () => void
 }) {
   const [avatars, setAvatars] = useState<Avatar[] | null>(null)
-  const [provider, setProvider] = useState<SpeechProviderInfo | null>(null)
+  const [providers, setProviders] = useState<SpeechProviderInfo[]>([])
   const [busy, setBusy] = useState<Set<string>>(new Set())
   const [batch, setBatch] = useState<{ done: number; total: number } | null>(null)
   const [recordingId, setRecordingId] = useState<string | null>(null)
@@ -127,18 +128,22 @@ export function NarrationPanel({
     api.get<Avatar[]>('/api/avatars').then(setAvatars).catch((err) => setError(errorMessage(err)))
     api
       .get<SpeechProviderInfo[]>('/api/speech/providers')
-      .then((list) => setProvider(list[0] ?? null))
-      .catch(() => setProvider(null))
+      .then(setProviders)
+      .catch(() => setProviders([]))
   }, [])
 
   const avatar = avatars?.find((item) => item.id === narration.avatarId) ?? null
-  const canClone = Boolean(provider?.available && avatar && avatar.voiceSamples.length > 0)
+  const provider = avatar ? (providers.find((item) => item.id === avatar.voice.provider) ?? null) : null
+  // Voz pronta do OpenRouter não precisa de gravações; clonar (nos dois serviços) precisa.
+  const usesPresetVoice = Boolean(avatar?.voice.provider === 'openrouter' && avatar.voice.voice)
+  const hasVoice = Boolean(avatar && (usesPresetVoice || avatar.voiceSamples.length > 0))
+  const canClone = Boolean(provider?.available && hasVoice)
   const cloneBlocker = !avatar
     ? 'Escolha um avatar para gerar falas com a voz dele.'
-    : avatar.voiceSamples.length === 0
+    : !hasVoice
       ? `Grave a voz de ${avatar.name} em Avatares para gerar falas.`
       : !provider?.available
-        ? 'Para gerar com a voz clonada, adicione a chave da ElevenLabs em Configurações.'
+        ? `Para gerar com a voz do avatar, adicione a chave ${avatar.voice.provider === 'openrouter' ? 'do OpenRouter' : 'da ElevenLabs'} em Configurações.`
         : null
 
   const lines = narration.lines
@@ -274,7 +279,7 @@ export function NarrationPanel({
             Falas
           </h2>
           <p className="text-sm text-muted-foreground">
-            O texto do roteiro falado com a sua voz: grave cada fala ou gere com a voz clonada do avatar.
+            O texto do roteiro falado com a sua voz: grave cada fala ou gere com a voz do avatar.
           </p>
         </div>
         <Button variant="ghost" size="icon-sm" aria-label="Fechar falas" onClick={onClose}>
@@ -310,14 +315,14 @@ export function NarrationPanel({
         ) : cloneBlocker ? (
           <p className="text-xs text-muted-foreground">
             {cloneBlocker}{' '}
-            {!provider?.available && avatar && avatar.voiceSamples.length > 0 ? (
+            {!provider?.available && hasVoice ? (
               <Link href="/configuracoes" className="font-medium text-primary underline-offset-4 hover:underline">
                 Abrir Configurações
               </Link>
             ) : null}
             {' '}Gravar com o microfone funciona sem chave.
           </p>
-        ) : avatar && !avatar.voiceClone?.upToDate ? (
+        ) : avatar && avatar.voice.provider === 'elevenlabs' && !avatar.voiceClone?.upToDate ? (
           <p className="text-xs text-muted-foreground">
             A primeira fala clona a voz de {avatar.name} na ElevenLabs (leva um pouco mais).
           </p>
@@ -369,7 +374,7 @@ export function NarrationPanel({
                     size="sm"
                     variant={status === 'empty' || status === 'stale' ? 'default' : 'outline'}
                     disabled={!canClone || working || batch !== null || !line.text.trim()}
-                    title={cloneBlocker ?? 'Gerar com a voz clonada do avatar'}
+                    title={cloneBlocker ?? 'Gerar com a voz do avatar'}
                     onClick={() => void generate(line)}
                   >
                     {working ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}

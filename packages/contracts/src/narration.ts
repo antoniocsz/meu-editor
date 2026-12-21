@@ -66,10 +66,3 @@ export interface SpeechResult {
   assetId: string
   durationSeconds: number
 }
-
-export interface SpeechProviderInfo {
-  id: 'elevenlabs'
-  name: string
-  available: boolean
-  reason?: string
-}

@@ -5,6 +5,7 @@ import { ImageIcon, Trash2, UserRound } from 'lucide-react'
 import { VOICE_SAMPLE_LIMITS, type Asset, type Avatar } from '@saas/contracts'
 import { VoiceRecorder } from '@/components/avatars/voice-recorder'
 import { MouthsCard } from '@/components/avatars/mouths-card'
+import { VoiceProviderCard } from '@/components/avatars/voice-provider-card'
 import { useToast } from '@/components/toast'
 import { api, errorMessage } from '@/lib/api'
 import { useUndoableDelete } from '@/lib/use-undoable-delete'
@@ -418,6 +419,8 @@ export default function AvatarsPage() {
                 ) : null}
               </CardContent>
             </Card>
+
+            <VoiceProviderCard avatar={selected} onChange={replace} onError={setError} />
 
             <MouthsCard avatar={selected} onChange={replace} onError={setError} />
           </div>

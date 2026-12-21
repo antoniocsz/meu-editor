@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { DomainError, NotFoundError } from '@saas/contracts'
-import { MOUTH_SHAPES } from '@saas/contracts'
-import type { Avatar, AvatarPatch, MouthShape, VoiceSample } from '@saas/contracts'
+import { DEFAULT_AVATAR_VOICE, MOUTH_SHAPES, SPEECH_PROVIDERS } from '@saas/contracts'
+import type { Avatar, AvatarPatch, AvatarVoice, MouthShape, VoiceSample } from '@saas/contracts'
 import type { Db } from '../../storage'
 
 const now = () => new Date().toISOString()
@@ -12,6 +12,7 @@ type AvatarRow = {
   image_asset_id: string | null
   voice_clone_json?: string | null
   mouths_json?: string | null
+  voice_json?: string | null
   created_at: string
   updated_at: string
 }
@@ -103,6 +104,25 @@ function parseMouths(value: string | null | undefined): Mouths {
   }
 }
 
+/** Voz das falas guardada no banco; sem nada (avatar antigo) fala pela ElevenLabs, como antes. */
+function parseVoice(value: string | null | undefined): AvatarVoice {
+  if (!value) return { ...DEFAULT_AVATAR_VOICE }
+  try {
+    const parsed = JSON.parse(value) as Partial<AvatarVoice>
+    if (!parsed.provider || !(SPEECH_PROVIDERS as readonly string[]).includes(parsed.provider)) {
+      return { ...DEFAULT_AVATAR_VOICE }
+    }
+    if (parsed.provider === 'elevenlabs') return { ...DEFAULT_AVATAR_VOICE }
+    return {
+      provider: parsed.provider,
+      model: typeof parsed.model === 'string' && parsed.model ? parsed.model : null,
+      voice: typeof parsed.voice === 'string' && parsed.voice ? parsed.voice : null
+    }
+  } catch {
+    return { ...DEFAULT_AVATAR_VOICE }
+  }
+}
+
 /** Bocas cujas imagens ainda existem (a imagem pode ter sido apagada na Biblioteca). */
 function existingMouths(db: Db, mouths: Mouths): Mouths {
   const out: Mouths = {}
@@ -125,6 +145,7 @@ function avatarFrom(db: Db, row: AvatarRow, voiceSamples: VoiceSample[]): Avatar
       ? { provider: clone.provider, createdAt: clone.createdAt, upToDate: clone.samplesKey === samplesKey(voiceSamples) }
       : null,
     mouths: existingMouths(db, parseMouths(row.mouths_json)),
+    voice: parseVoice(row.voice_json),
     createdAt: row.created_at,
     updatedAt: row.updated_at
   }
@@ -182,10 +203,22 @@ export function updateAvatar(db: Db, id: string, patch: AvatarPatch): Avatar {
     assertImage(db, assetId)
     mouths[shape] = assetId
   }
-  db.prepare('UPDATE avatars SET name = ?, image_asset_id = ?, mouths_json = ?, updated_at = ? WHERE id = ?').run(
+  const voice: AvatarVoice =
+    patch.voice === undefined
+      ? current.voice
+      : patch.voice.provider === 'elevenlabs'
+        ? { ...DEFAULT_AVATAR_VOICE }
+        : { provider: patch.voice.provider, model: patch.voice.model?.trim() || null, voice: patch.voice.voice?.trim() || null }
+  if (voice.provider === 'openrouter' && !voice.model) {
+    throw new AvatarInputError('escolha o modelo de fala do OpenRouter')
+  }
+  db.prepare(
+    'UPDATE avatars SET name = ?, image_asset_id = ?, mouths_json = ?, voice_json = ?, updated_at = ? WHERE id = ?'
+  ).run(
     name,
     imageAssetId,
     JSON.stringify(mouths),
+    JSON.stringify(voice),
     now(),
     id
   )

@@ -277,6 +277,11 @@ const AVATAR_MOUTHS = `
     ALTER TABLE avatars ADD COLUMN mouths_json TEXT;
 `
 
+/** Serviço, modelo e voz das falas do avatar (ElevenLabs ou OpenRouter), em JSON. */
+const AVATAR_VOICE = `
+    ALTER TABLE avatars ADD COLUMN voice_json TEXT;
+`
+
 /** Versões aplicadas em ordem; `IF NOT EXISTS` torna v1 segura em bancos antigos. */
 export const MIGRATIONS: Migration[] = [
   {
@@ -313,6 +318,11 @@ export const MIGRATIONS: Migration[] = [
     version: 7,
     name: 'avatar-mouths',
     up: (db) => db.exec(AVATAR_MOUTHS)
+  },
+  {
+    version: 8,
+    name: 'avatar-voice',
+    up: (db) => db.exec(AVATAR_VOICE)
   }
 ]
 

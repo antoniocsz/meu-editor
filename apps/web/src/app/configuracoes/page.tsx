@@ -77,7 +77,7 @@ const KEY_FIELDS: {
     name: 'OPENROUTER_API_KEY',
     provider: 'openrouter',
     label: 'OpenRouter',
-    hint: 'Crie em openrouter.ai › Keys.',
+    hint: 'Gera imagens e as falas dos avatares (vozes prontas ou a sua voz clonada). Crie em openrouter.ai › Keys.',
     placeholder: 'sk-or-…'
   },
   {
@@ -335,7 +335,7 @@ export default function SettingsPage() {
     try {
       setProviders(await api.get<ImageProviderInfo[]>('/api/image-providers'))
       const speech = await api.get<SpeechProviderInfo[]>('/api/speech/providers').catch(() => [])
-      setSpeechAvailable(speech.some((provider) => provider.available))
+      setSpeechAvailable(speech.some((provider) => provider.id === 'elevenlabs' && provider.available))
     } catch (err) {
       setError(errorMessage(err))
     } finally {

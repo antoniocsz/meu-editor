@@ -1,5 +1,6 @@
 import { Type, type Static } from '@sinclair/typebox'
 import type { MouthShape } from './lipsync'
+import { AvatarVoiceSchema, type AvatarVoice } from './speech'
 
 /** Uma gravação da voz do criador, guardada como áudio WAV na Biblioteca. */
 export interface VoiceSample {
@@ -24,6 +25,8 @@ export interface Avatar {
    * da clonagem: a próxima fala gerada clona de novo.
    */
   voiceClone: { provider: 'elevenlabs'; createdAt: string; upToDate: boolean } | null
+  /** ServiÃ§o, modelo e voz das falas geradas. */
+  voice: AvatarVoice
   /** Imagem (asset) de cada formato de boca; o avatar fala no vídeo quando tem as de A a F. */
   mouths: Partial<Record<MouthShape, string>>
   createdAt: string
@@ -58,7 +61,8 @@ export const AvatarPatchSchema = Type.Object(
         },
         { additionalProperties: false, minProperties: 1 }
       )
-    )
+    ),
+    voice: Type.Optional(AvatarVoiceSchema)
   },
   { additionalProperties: false, minProperties: 1 }
 )

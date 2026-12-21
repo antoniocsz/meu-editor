@@ -53,8 +53,9 @@ export function registerAvatarRoutes(app: FastifyInstance, db: Db) {
     { schema: { body: AvatarPatchSchema } },
     async (req, reply) => {
       // O Fastify descarta campos desconhecidos; sobrando nada, não há o que mudar.
-      if (req.body.name === undefined && req.body.imageAssetId === undefined && req.body.mouths === undefined) {
-        return fail(reply, 400, 'nada para mudar: envie name, imageAssetId ou mouths')
+      const { name, imageAssetId, mouths, voice } = req.body
+      if (name === undefined && imageAssetId === undefined && mouths === undefined && voice === undefined) {
+        return fail(reply, 400, 'nada para mudar: envie name, imageAssetId, mouths ou voice')
       }
       try {
         return updateAvatar(db, req.params.id, req.body)

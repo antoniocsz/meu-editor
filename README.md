@@ -32,8 +32,11 @@ local-first — roda no seu computador, como app desktop (Electron) ou no navega
   no microfone, lendo textos prontos, ou envie um áudio. Cada gravação vira WAV mono e fica
   guardada no avatar e na Biblioteca; a meta é 1 minuto de fala para clonar a voz depois.
 - **Falas com a sua voz** — no editor de vídeo, "Falas" puxa o texto do roteiro; cada fala é
-  gravada no microfone ou gerada com a voz clonada do avatar (ElevenLabs, chave em Configurações;
-  clonar voz pede o plano Starter ou acima). As falas entram na faixa "Voz", tocam no player,
+  gravada no microfone ou gerada com a voz do avatar. Em Avatares, "Serviço da voz" escolhe quem
+  gera: ElevenLabs (clona a voz uma vez na conta; pede o plano Starter ou acima) ou OpenRouter (a
+  mesma chave das imagens: clona a cada fala com um trecho de até 30 s das gravações, em modelos
+  como Fish Audio S2.1 Pro, ou usa uma voz pronta em português, como a Luana do MAI Voice 2.1), com
+  "Ouvir teste" antes de escolher. As falas entram na faixa "Voz", tocam no player,
   viram legendas com um clique e saem no MP4.
 - **Avatar falando no vídeo** — em Avatares, "Bocas" cria um bonequinho pronto (cores à escolha)
   ou recebe uma imagem por formato de boca; a aba "Estilos do DiceBear" sorteia personagens de 7

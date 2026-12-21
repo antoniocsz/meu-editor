@@ -89,6 +89,16 @@
   ou volume médio < -50 dB. Página `/avatares` com gravador (sem eco/ruído/ganho automático,
   medidor, ouvir antes de salvar). Desktop libera só `media` de áudio vindo da página do editor.
   Próximo: avatar 3D (VRM) ou realista por API, se fizer falta.
+- Feito: falas pelo OpenRouter (task 75) — `contracts/speech.ts` (`AvatarVoice` provider/model/voice,
+  `RECOMMENDED_SPEECH_MODELS`, `portugueseVoices` pelo nome da voz). `Avatar.voice`
+  (`avatars.voice_json`, migração v8; sem valor = ElevenLabs, como antes). `openrouter-speech.ts`:
+  catálogo `GET /audio/speech/models` (público, cache 1 h; clona = `input_modalities` audio com
+  `references`), `POST /audio/speech` com MP3 > WAV > PCM (24 kHz, ganha cabeçalho WAV), clonagem
+  stateless por `input_references` (gravações juntas, até 30 s, MP3; cache por conjunto). Rotas
+  `GET /api/speech/openrouter/models` e `POST /api/avatars/:id/voice-preview` (WAV, não salva).
+  Card "Serviço da voz" em Avatares. Não testado com chave real (só fetch falso): o teste no app
+  ficou sem "Ouvir teste"/"Gerar" para não gastar créditos; a taxa do PCM de outros modelos é
+  suposta (24 kHz).
 - Feito: avatares do DiceBear (task 74) — `@dicebear/core` + `@dicebear/collection` 9 (a coleção
   pede o core 9; o 11 não casa), carregados só ao abrir a aba. `contracts/avatar-styles.ts` liga as
   bocas de 7 estilos aos formatos (A–H, X; Toon Head e Personas têm poucas bocas e repetem).

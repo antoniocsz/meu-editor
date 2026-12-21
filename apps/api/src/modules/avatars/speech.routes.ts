@@ -4,8 +4,12 @@ import path from 'node:path'
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import { fileTypeFromBuffer } from 'file-type'
 import {
+  AvatarVoiceSchema,
   SpeakRequestSchema,
   VOICE_SAMPLE_LIMITS,
+  type Avatar,
+  type AvatarVoice,
+  type AvatarVoiceInput,
   type SpeakRequest,
   type SpeechProviderInfo,
   type SpeechResult
@@ -25,6 +29,7 @@ import {
   type CloneSample,
   type SpeechFetch
 } from './elevenlabs'
+import { createOpenRouterSpeech, openRouterKey, type ReferenceClip } from './openrouter-speech'
 import { getAvatar, getVoiceClone, samplesKey, setVoiceClone } from './repository'
 import { convertVoice } from './voice'
 
@@ -34,6 +39,11 @@ export interface SpeechDeps {
 
 /** Fala gravada mais curta que isto é engano de clique. */
 const MIN_LINE_SECONDS = 0.5
+/** Trecho da voz do avatar mandado ao OpenRouter: os serviços de clonagem pedem de 10 a 30 s. */
+export const REFERENCE_SECONDS = 30
+const PREVIEW_TEXT = 'Oi! Esta é a voz que eu vou usar nos meus vídeos. Ficou boa?'
+
+const providerName = (voice: AvatarVoice) => (voice.provider === 'openrouter' ? 'o OpenRouter' : 'a ElevenLabs')
 
 function fail(reply: FastifyReply, code: number, error: string) {
   reply.code(code)
@@ -46,15 +56,42 @@ const excerpt = (text: string) => {
 }
 
 export function speechProviders(): SpeechProviderInfo[] {
-  const available = Boolean(elevenLabsKey())
+  const eleven = Boolean(elevenLabsKey())
+  const router = Boolean(openRouterKey())
   return [
     {
       id: 'elevenlabs',
       name: 'ElevenLabs',
-      available,
-      ...(available ? {} : { reason: 'adicione a chave da ElevenLabs em Configurações' })
+      available: eleven,
+      ...(eleven ? {} : { reason: 'adicione a chave da ElevenLabs em Configurações' })
+    },
+    {
+      id: 'openrouter',
+      name: 'OpenRouter',
+      available: router,
+      ...(router ? {} : { reason: 'adicione a chave do OpenRouter em Configurações' })
     }
   ]
+}
+
+/** Junta as gravações do avatar num MP3 mono de até 30 s: a voz de referência do OpenRouter. */
+async function referenceFromSamples(db: Db, assetIds: string[]): Promise<ReferenceClip> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'referencia-'))
+  const output = path.join(dir, 'referencia.mp3')
+  try {
+    const inputs = assetIds.flatMap((id) => ['-i', assetFilePath(getAssetFile(db, id))])
+    const joined = assetIds.map((_, index) => `[${index}:a]`).join('')
+    await runFfmpeg([
+      '-y', '-hide_banner', '-loglevel', 'error',
+      ...inputs,
+      '-filter_complex', `${joined}concat=n=${assetIds.length}:v=0:a=1[voz]`,
+      '-map', '[voz]', '-t', String(REFERENCE_SECONDS),
+      '-ac', '1', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '128k', output
+    ])
+    return { data: fs.readFileSync(output), mime: 'audio/mpeg' }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 }
 
 /** MP3 das amostras para a clonagem: WAV de minutos passaria do limite de upload do serviço. */
@@ -107,6 +144,35 @@ export function registerSpeechRoutes(app: FastifyInstance, db: Db, deps: SpeechD
   const fetcher: SpeechFetch = deps.fetch ?? ((url, init) => fetch(url, init))
   // Uma clonagem por avatar de cada vez: falas geradas em sequência reaproveitam a mesma voz.
   const cloning = new Map<string, Promise<string>>()
+  const openRouter = createOpenRouterSpeech(fetcher)
+  // Trecho de referência por conjunto de gravações (refeito quando elas mudam).
+  const references = new Map<string, Promise<ReferenceClip>>()
+
+  function referenceFor(avatar: Avatar): Promise<ReferenceClip> | null {
+    if (avatar.voiceSamples.length === 0) return null
+    const key = samplesKey(avatar.voiceSamples)
+    let clip = references.get(key)
+    if (!clip) {
+      clip = referenceFromSamples(
+        db,
+        avatar.voiceSamples.map((sample) => sample.assetId)
+      )
+      clip.catch(() => references.delete(key))
+      references.set(key, clip)
+    }
+    return clip
+  }
+
+  /** Áudio da fala (MP3 ou WAV) pelo serviço escolhido no avatar. */
+  async function speakAs(avatar: Avatar, voice: AvatarVoice, text: string): Promise<Buffer> {
+    if (voice.provider === 'openrouter') {
+      if (!voice.model) throw new SpeechError('escolha o modelo de fala do OpenRouter em Avatares', 400)
+      const reference = voice.voice ? null : await referenceFor(avatar)
+      return openRouter.speak({ model: voice.model, text, voice: voice.voice, reference })
+    }
+    const voiceId = await voiceIdFor(avatar.id)
+    return synthesize(fetcher, voiceId, text)
+  }
 
   async function voiceIdFor(avatarId: string): Promise<string> {
     const avatar = getAvatar(db, avatarId)
@@ -139,6 +205,47 @@ export function registerSpeechRoutes(app: FastifyInstance, db: Db, deps: SpeechD
 
   app.get('/api/speech/providers', async () => speechProviders())
 
+  /** Modelos de fala do OpenRouter (sugeridos para português primeiro). */
+  app.get('/api/speech/openrouter/models', async (_req, reply) => {
+    try {
+      return await openRouter.models()
+    } catch (err) {
+      if (err instanceof SpeechError) return fail(reply, err.status, err.message)
+      throw err
+    }
+  })
+
+  /**
+   * Testa uma voz do OpenRouter sem salvar nada: devolve o WAV de uma frase curta. Aceita a voz
+   * ainda não salva (`voice`), para ouvir antes de escolher.
+   */
+  app.post<{ Params: { id: string }; Body: { voice?: AvatarVoiceInput; text?: string } }>(
+    '/api/avatars/:id/voice-preview',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          properties: { voice: AvatarVoiceSchema, text: { type: 'string', minLength: 1, maxLength: 300 } }
+        }
+      }
+    },
+    async (req, reply) => {
+      const avatar = getAvatar(db, req.params.id)
+      const voice = req.body.voice ?? avatar.voice
+      if (voice.provider !== 'openrouter') return fail(reply, 400, 'o teste de voz é para o OpenRouter')
+      try {
+        const audio = await speakAs(avatar, voice, req.body.text?.trim() || PREVIEW_TEXT)
+        const converted = await convertVoice(audio)
+        reply.header('content-type', 'audio/wav').header('cache-control', 'no-store')
+        return reply.send(converted.wav)
+      } catch (err) {
+        if (err instanceof SpeechError) return fail(reply, err.status, err.message)
+        throw err
+      }
+    }
+  )
+
   /** Gera a fala com a voz clonada do avatar (clona antes, se as amostras mudaram). */
   app.post<{ Params: { id: string }; Body: SpeakRequest }>(
     '/api/avatars/:id/speak',
@@ -148,14 +255,13 @@ export function registerSpeechRoutes(app: FastifyInstance, db: Db, deps: SpeechD
       const text = req.body.text.trim()
       if (!text) return fail(reply, 400, 'escreva o texto da fala')
       try {
-        const voiceId = await voiceIdFor(avatar.id)
-        const mp3 = await synthesize(fetcher, voiceId, text)
-        const converted = await convertVoice(mp3)
+        const audio = await speakAs(avatar, avatar.voice, text)
+        const converted = await convertVoice(audio)
         const result = await storeSpeech(db, converted.wav, `Fala de ${avatar.name}: ${excerpt(text)}.wav`, [
           'fala',
           'avatar'
         ])
-        if (result.tooShort) return fail(reply, 502, 'a ElevenLabs devolveu um áudio vazio; tente de novo')
+        if (result.tooShort) return fail(reply, 502, `${providerName(avatar.voice)} devolveu um áudio vazio; tente de novo`)
         reply.code(201)
         return { assetId: result.assetId, durationSeconds: result.durationSeconds } satisfies SpeechResult
       } catch (err) {
