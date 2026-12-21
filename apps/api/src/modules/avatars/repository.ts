@@ -22,6 +22,7 @@ type SampleRow = {
   asset_id: string
   name: string
   duration_seconds: number | null
+  transcript: string | null
   created_at: string
 }
 
@@ -70,7 +71,7 @@ function samplesFor(db: Db, ids: string[]): Map<string, VoiceSample[]> {
   if (ids.length === 0) return byAvatar
   const rows = db
     .prepare(
-      `SELECT s.avatar_id, s.asset_id, a.name, a.duration_seconds, a.created_at
+      `SELECT s.avatar_id, s.asset_id, a.name, a.duration_seconds, s.transcript, a.created_at
          FROM avatar_voice_samples s JOIN assets a ON a.id = s.asset_id
         WHERE s.avatar_id IN (${ids.map(() => '?').join(',')})
         ORDER BY s.position, a.created_at`
@@ -81,6 +82,7 @@ function samplesFor(db: Db, ids: string[]): Map<string, VoiceSample[]> {
       assetId: row.asset_id,
       name: row.name,
       durationSeconds: row.duration_seconds,
+      transcript: row.transcript,
       createdAt: row.created_at
     })
   }
@@ -237,14 +239,15 @@ export function deleteAvatar(db: Db, id: string) {
   if (Number(result.changes) === 0) throw new NotFoundError(`avatar não encontrado: ${id}`)
 }
 
-export function addVoiceSample(db: Db, avatarId: string, assetId: string) {
+export function addVoiceSample(db: Db, avatarId: string, assetId: string, transcript: string | null = null) {
   const row = db
     .prepare('SELECT COALESCE(MAX(position), -1) + 1 AS next FROM avatar_voice_samples WHERE avatar_id = ?')
     .get(avatarId) as { next: number }
-  db.prepare('INSERT INTO avatar_voice_samples (avatar_id, asset_id, position) VALUES (?,?,?)').run(
+  db.prepare('INSERT INTO avatar_voice_samples (avatar_id, asset_id, position, transcript) VALUES (?,?,?,?)').run(
     avatarId,
     assetId,
-    row.next
+    row.next,
+    transcript
   )
   db.prepare('UPDATE avatars SET updated_at = ? WHERE id = ?').run(now(), avatarId)
 }

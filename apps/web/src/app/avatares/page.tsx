@@ -149,9 +149,11 @@ export default function AvatarsPage() {
     }
   }
 
-  const saveSample = async (file: File) => {
+  const saveSample = async (file: File, text: string | null = null) => {
     if (!selected) return false
     const data = new FormData()
+    // O texto lido vem antes do arquivo (o servidor só vê os campos anteriores ao arquivo).
+    if (text) data.set('text', text)
     data.set('file', file)
     setError(null)
     try {

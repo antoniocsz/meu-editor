@@ -7,6 +7,8 @@ export interface VoiceSample {
   assetId: string
   name: string
   durationSeconds: number | null
+  /** Texto lido na gravação (dos textos de leitura); vai junto na clonagem e deixa o clone mais fiel. */
+  transcript: string | null
   createdAt: string
 }
 
@@ -80,11 +82,19 @@ export const VOICE_SAMPLE_LIMITS = {
   silentMeanDb: -50
 } as const
 
+/** Texto de leitura mais longo que isto não é aceito como transcrição da gravação. */
+export const VOICE_TRANSCRIPT_MAX = 2000
+
 /**
- * Textos para ler em voz alta: frases variadas (perguntas, números, nomes, emoção) cobrem os
+ * Textos para ler em voz alta (o primeiro é uma conversa: o clone copia o jeito de falar): frases variadas (perguntas, números, nomes, emoção) cobrem os
  * sons do português e deixam a voz clonada mais natural.
  */
 export const VOICE_READING_TEXTS: readonly string[] = [
+  'E aí, tudo certo? Olha, eu vou ser sincero com você: eu demorei muito pra entender isso. Eu ' +
+    'achava que organizar o dinheiro era coisa de gente chata, cheia de planilha… até o dia em que eu ' +
+    'olhei o extrato e pensei: "cara, pra onde foi tudo isso?" Foi aí que eu comecei a fazer uma ' +
+    'coisa bem simples. E sabe o que aconteceu? Em três meses, sobrou dinheiro. Sério! Então fica ' +
+    'comigo, que hoje eu te mostro como.',
   'Oi, tudo bem? Hoje eu vou te mostrar um jeito simples de organizar a semana. Primeiro, anote ' +
     'tudo o que precisa ser feito. Depois, escolha as três coisas mais importantes e comece por ' +
     'elas. Parece pouco, mas faz uma diferença enorme no fim do mês.',

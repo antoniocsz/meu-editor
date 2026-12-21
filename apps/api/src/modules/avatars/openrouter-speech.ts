@@ -13,8 +13,15 @@ import { SpeechError, type SpeechFetch } from './elevenlabs'
 const API = 'https://openrouter.ai/api/v1'
 const TIMEOUT_MS = 180_000
 const CATALOG_TTL_MS = 60 * 60 * 1000
-/** Taxa do PCM cru do OpenRouter (Gemini, Azure e HeyGen devolvem 24 kHz mono 16 bits). */
+/** Taxa do PCM cru do OpenRouter: 24 kHz mono 16 bits (Gemini, Azure); HeyGen devolve 44,1 kHz. */
 export const OPENROUTER_PCM_RATE = 24_000
+export const pcmRateFor = (modelId: string) => (modelId.startsWith('heygen/') ? 44_100 : OPENROUTER_PCM_RATE)
+
+/**
+ * Modelos que recebem a direção de fala entre colchetes dentro do próprio texto (Fish, HeyGen):
+ * uma instrução longa em português seria lida em voz alta, então não vai como `instructions`.
+ */
+const TAGS_IN_TEXT = /^(fish-audio|heygen)\//
 
 export const openRouterKey = () => process.env.OPENROUTER_API_KEY?.trim() || null
 
@@ -51,7 +58,7 @@ export function summarizeModel(raw: CatalogModel): SpeechModelInfo | null {
     portugueseVoices: portugueseVoices(voices),
     formats: formats.length > 0 ? formats : ['pcm'],
     recommended: RECOMMENDED_SPEECH_MODELS.includes(raw.id),
-    instructions: Boolean(speech.supported_parameters?.instructions)
+    instructions: Boolean(speech.supported_parameters?.instructions) && !TAGS_IN_TEXT.test(raw.id)
   }
 }
 
@@ -115,6 +122,8 @@ async function failure(response: Response): Promise<SpeechError> {
 export interface ReferenceClip {
   data: Buffer
   mime: string
+  /** O que é dito no trecho; vai como parte `text` logo depois do áudio. */
+  transcript?: string | null
 }
 
 export interface OpenRouterSpeakInput {
@@ -173,12 +182,14 @@ export function createOpenRouterSpeech(fetcher: SpeechFetch, now: () => number =
     if (input.style && info.instructions) body.instructions = input.style
     if (input.voice) body.voice = input.voice
     else if (input.reference) {
-      body.input_references = [
+      const references: unknown[] = [
         {
           type: 'input_audio',
           input_audio: { data: `data:${input.reference.mime};base64,${input.reference.data.toString('base64')}` }
         }
       ]
+      if (input.reference.transcript) references.push({ type: 'text', text: input.reference.transcript })
+      body.input_references = references
     }
     let response: Response
     try {
@@ -198,7 +209,7 @@ export function createOpenRouterSpeech(fetcher: SpeechFetch, now: () => number =
     const audio = Buffer.from(await response.arrayBuffer())
     if (audio.length === 0) throw new SpeechError('o OpenRouter devolveu um áudio vazio; tente de novo', 502)
     const hasHeader = audio.subarray(0, 4).toString('latin1') === 'RIFF'
-    return format === 'pcm' && !hasHeader ? pcmToWav(audio) : audio
+    return format === 'pcm' && !hasHeader ? pcmToWav(audio, pcmRateFor(info.id)) : audio
   }
 
   return { models, speak }

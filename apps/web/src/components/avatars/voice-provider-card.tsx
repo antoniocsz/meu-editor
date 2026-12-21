@@ -351,7 +351,7 @@ export function VoiceProviderCard({
               <p className="text-sm text-muted-foreground">Grave a sua voz no card acima para este modelo clonar.</p>
             ) : draft.provider === 'openrouter' && !draft.voice ? (
               <p className="text-xs text-muted-foreground">
-                Cada fala leva até 30 s das suas gravações para o OpenRouter, que repassa ao provedor do modelo. Nada fica
+                Cada fala leva um trecho limpo das suas gravações (a mais nova com texto lido, ou até 28 s delas) para o OpenRouter, que repassa ao provedor do modelo. Nada fica
                 guardado na sua conta.
               </p>
             ) : null}

@@ -4,6 +4,7 @@ import {
   AvatarCreateSchema,
   AvatarPatchSchema,
   VOICE_SAMPLE_LIMITS,
+  VOICE_TRANSCRIPT_MAX,
   type AvatarCreate,
   type AvatarPatch
 } from '@saas/contracts'
@@ -80,6 +81,10 @@ export function registerAvatarRoutes(app: FastifyInstance, db: Db) {
     const data = await req.file()
     if (!data) return fail(reply, 400, 'arquivo obrigatório')
     const buffer = await data.toBuffer()
+    // Texto lido (campo `text` antes do arquivo); ajuda a clonagem a acertar a voz.
+    const fields = data.fields as Record<string, { value?: unknown } | undefined>
+    const rawText = typeof fields.text?.value === 'string' ? fields.text.value.replace(/\s+/g, ' ').trim() : ''
+    const transcript = rawText ? rawText.slice(0, VOICE_TRANSCRIPT_MAX) : null
 
     // O navegador grava em webm/ogg, que o detector chama de "video/webm": vale áudio ou vídeo.
     const detected = await fileTypeFromBuffer(buffer)
@@ -121,7 +126,7 @@ export function registerAvatarRoutes(app: FastifyInstance, db: Db) {
         tags: ['voz', 'avatar'],
         fileName: saved.fileName
       })
-      addVoiceSample(db, avatar.id, asset.id)
+      addVoiceSample(db, avatar.id, asset.id, transcript)
       reply.code(201)
       return getAvatar(db, avatar.id)
     } catch (err) {

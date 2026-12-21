@@ -56,7 +56,8 @@ export function VoiceRecorder({
   saveLabel = 'Salvar na voz',
   minSeconds = VOICE_SAMPLE_LIMITS.minSeconds
 }: {
-  onSave: (file: File) => Promise<boolean>
+  /** Recebe também o texto que estava na tela para ler. */
+  onSave: (file: File, text: string | null) => Promise<boolean>
   disabled?: boolean
   /** Texto a ler (fala do roteiro); sem ele, mostra os textos de treino da voz. */
   script?: string
@@ -192,7 +193,8 @@ export function VoiceRecorder({
   const save = async () => {
     if (!take) return
     setPhase('saving')
-    const ok = await onSave(take.file)
+    const shown = script === undefined ? (VOICE_READING_TEXTS[textIndex] ?? null) : script || null
+    const ok = await onSave(take.file, shown)
     if (ok) {
       setTake(null)
       setElapsed(0)

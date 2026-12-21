@@ -282,6 +282,11 @@ const AVATAR_VOICE = `
     ALTER TABLE avatars ADD COLUMN voice_json TEXT;
 `
 
+/** Texto lido em cada gravação da voz (vai junto na clonagem). */
+const AVATAR_SAMPLE_TRANSCRIPT = `
+    ALTER TABLE avatar_voice_samples ADD COLUMN transcript TEXT;
+`
+
 /** Versões aplicadas em ordem; `IF NOT EXISTS` torna v1 segura em bancos antigos. */
 export const MIGRATIONS: Migration[] = [
   {
@@ -323,6 +328,11 @@ export const MIGRATIONS: Migration[] = [
     version: 8,
     name: 'avatar-voice',
     up: (db) => db.exec(AVATAR_VOICE)
+  },
+  {
+    version: 9,
+    name: 'avatar-sample-transcript',
+    up: (db) => db.exec(AVATAR_SAMPLE_TRANSCRIPT)
   }
 ]
 

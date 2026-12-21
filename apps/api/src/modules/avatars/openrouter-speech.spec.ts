@@ -73,8 +73,9 @@ async function fakeFetch(url: string, init: RequestInit = {}): Promise<Response>
 }
 
 const BOUNDARY = '----openrouter-test'
-const multipart = (filename: string, mime: string, body: Buffer) =>
+const multipart = (filename: string, mime: string, body: Buffer, text?: string) =>
   Buffer.concat([
+    ...(text ? [Buffer.from(`--${BOUNDARY}\r\nContent-Disposition: form-data; name="text"\r\n\r\n${text}\r\n`)] : []),
     Buffer.from(`--${BOUNDARY}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: ${mime}\r\n\r\n`),
     body,
     Buffer.from(`\r\n--${BOUNDARY}--\r\n`)
@@ -97,6 +98,12 @@ describe('catálogo de fala do OpenRouter', () => {
     expect(mai.portugueseVoices).toEqual(['pt-BR-Luana:MAI-Voice-2.1', 'pt-PT-Raquel:MAI-Voice-2.1'])
     expect(models.find((model) => model.id === 'hexgrad/kokoro-82m')!.portugueseVoices).toEqual(['pf_dora', 'pm_alex'])
     expect(models.find((model) => model.id === 'google/gemini-3.8-flash-tts')).toMatchObject({ recommended: true, instructions: true })
+    const fishWithTags = summarizeModel({
+      id: 'fish-audio/s3-pro',
+      output_modalities: [speech(['mp3'], { instructions: { type: 'unknown' } })]
+    })
+    // a instrução iria para dentro do texto e seria lida em voz alta
+    expect(fishWithTags!.instructions).toBe(false)
   })
 
   it('reconhece vozes em português pelo nome', () => {
@@ -133,8 +140,8 @@ describe('falas do avatar pelo OpenRouter', () => {
     await app.ready()
     tone = audio('sine=frequency=220', 4, 'webm', 'libopus')
     mp3 = audio('sine=frequency=330', 1.5, 'mp3', 'libmp3lame')
-    // 2 s de PCM 16 bits mono a 24 kHz (onda quadrada para ter volume)
-    pcm = Buffer.alloc(24_000 * 2 * 2)
+    // 2 s de PCM 16 bits mono a 44,1 kHz, a taxa do HeyGen (onda quadrada para ter volume)
+    pcm = Buffer.alloc(44_100 * 2 * 2)
     for (let i = 0; i < pcm.length / 2; i += 1) pcm.writeInt16LE(Math.floor(i / 40) % 2 ? 8000 : -8000, i * 2)
   })
 
@@ -154,12 +161,12 @@ describe('falas do avatar pelo OpenRouter', () => {
 
   const createAvatar = async (name: string) =>
     (await app.inject({ method: 'POST', url: '/api/avatars', payload: { name } })).json()
-  const addSample = (id: string) =>
+  const addSample = (id: string, text?: string, audio = tone) =>
     app.inject({
       method: 'POST',
       url: `/api/avatars/${id}/voice-samples`,
       headers: { 'content-type': `multipart/form-data; boundary=${BOUNDARY}` },
-      payload: multipart('voz.webm', 'audio/webm', tone)
+      payload: multipart('voz.webm', 'audio/webm', audio, text)
     })
   const setVoice = (id: string, voice: unknown) =>
     app.inject({ method: 'PATCH', url: `/api/avatars/${id}`, payload: { voice } })
@@ -226,6 +233,24 @@ describe('falas do avatar pelo OpenRouter', () => {
     const asset = (await app.inject({ method: 'GET', url: `/api/assets/${res.json().assetId}` })).json()
     expect(asset).toMatchObject({ kind: 'audio', mime: 'audio/wav', tags: ['fala', 'avatar'] })
   })
+
+  it('com texto lido, manda só a gravação mais nova com o texto, limpa e inteira', async () => {
+    const avatar = await createAvatar('Com texto')
+    await addSample(avatar.id)
+    const long = audio('sine=frequency=200', 36, 'webm', 'libopus')
+    const saved = (await addSample(avatar.id, '  E aí,   tudo certo? ', long)).json()
+    expect(saved.voiceSamples.map((sample: { transcript: string | null }) => sample.transcript)).toEqual([null, 'E aí, tudo certo?'])
+    await setVoice(avatar.id, { provider: 'openrouter', model: 'fish-audio/s2.1-pro', voice: null })
+
+    expect((await speak(avatar.id, 'Oi.')).statusCode).toBe(201)
+    const references = ttsCalls()[0]!.body!.input_references as Array<Record<string, unknown>>
+    expect(references).toHaveLength(2)
+    expect(references[1]).toEqual({ type: 'text', text: 'E aí, tudo certo?' })
+    const clip = Buffer.from(String((references[0]!.input_audio as { data: string }).data).split(',')[1]!, 'base64')
+    // só a gravação de 36 s, sem cortar em 30 s (o texto precisa casar com o áudio)
+    expect(durationOf(clip, 'mp3')).toBeGreaterThan(35)
+    expect(durationOf(clip, 'mp3')).toBeLessThan(37)
+  }, 30_000)
 
   it('usa a voz pronta sem referência e transforma PCM em áudio', async () => {
     const avatar = await createAvatar('Pronto')

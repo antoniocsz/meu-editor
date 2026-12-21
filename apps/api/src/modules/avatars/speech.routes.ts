@@ -40,7 +40,14 @@ export interface SpeechDeps {
 /** Fala gravada mais curta que isto é engano de clique. */
 const MIN_LINE_SECONDS = 0.5
 /** Trecho da voz do avatar mandado ao OpenRouter: os serviços de clonagem pedem de 10 a 30 s. */
-export const REFERENCE_SECONDS = 30
+export const REFERENCE_SECONDS = 28
+/** Gravação com texto até esta duração vai inteira (cortar desalinharia o texto). */
+export const TRANSCRIBED_REFERENCE_MAX_SECONDS = 45
+/**
+ * Limpa a referência antes de clonar: corta o ronco grave, tira o chiado de fundo e nivela o
+ * volume (gravação baixa ou estourada deixa o clone abafado ou metálico).
+ */
+export const REFERENCE_FILTER = 'highpass=f=70,afftdn=nf=-25,loudnorm=I=-16:TP=-1.5:LRA=11'
 const PREVIEW_TEXT = 'Oi! Esta é a voz que eu vou usar nos meus vídeos. Ficou boa?'
 
 const providerName = (voice: AvatarVoice) => (voice.provider === 'openrouter' ? 'o OpenRouter' : 'a ElevenLabs')
@@ -74,8 +81,8 @@ export function speechProviders(): SpeechProviderInfo[] {
   ]
 }
 
-/** Junta as gravações do avatar num MP3 mono de até 30 s: a voz de referência do OpenRouter. */
-async function referenceFromSamples(db: Db, assetIds: string[]): Promise<ReferenceClip> {
+/** Junta as gravações num MP3 mono limpo (até 28 s sem texto): a voz de referência do OpenRouter. */
+async function referenceFromSamples(db: Db, assetIds: string[], transcript: string | null): Promise<ReferenceClip> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'referencia-'))
   const output = path.join(dir, 'referencia.mp3')
   try {
@@ -84,14 +91,31 @@ async function referenceFromSamples(db: Db, assetIds: string[]): Promise<Referen
     await runFfmpeg([
       '-y', '-hide_banner', '-loglevel', 'error',
       ...inputs,
-      '-filter_complex', `${joined}concat=n=${assetIds.length}:v=0:a=1[voz]`,
-      '-map', '[voz]', '-t', String(REFERENCE_SECONDS),
+      '-filter_complex', `${joined}concat=n=${assetIds.length}:v=0:a=1[junto];[junto]${REFERENCE_FILTER}[voz]`,
+      '-map', '[voz]',
+      ...(transcript ? [] : ['-t', String(REFERENCE_SECONDS)]),
       '-ac', '1', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '128k', output
     ])
-    return { data: fs.readFileSync(output), mime: 'audio/mpeg' }
+    return { data: fs.readFileSync(output), mime: 'audio/mpeg', transcript }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
+}
+
+/**
+ * Qual gravação vira referência: a mais nova com o texto lido (o clone sai mais fiel com o texto),
+ * senão todas juntas até 28 s (o Qwen recusa referência de 30 s ou mais).
+ */
+export function pickReference(samples: Avatar['voiceSamples']): { assetIds: string[]; transcript: string | null } {
+  const transcribed = samples.filter(
+    (sample) =>
+      sample.transcript &&
+      (sample.durationSeconds ?? 0) >= 5 &&
+      (sample.durationSeconds ?? 0) <= TRANSCRIBED_REFERENCE_MAX_SECONDS
+  )
+  const best = transcribed.at(-1)
+  if (best) return { assetIds: [best.assetId], transcript: best.transcript }
+  return { assetIds: samples.map((sample) => sample.assetId), transcript: null }
 }
 
 /** MP3 das amostras para a clonagem: WAV de minutos passaria do limite de upload do serviço. */
@@ -150,13 +174,11 @@ export function registerSpeechRoutes(app: FastifyInstance, db: Db, deps: SpeechD
 
   function referenceFor(avatar: Avatar): Promise<ReferenceClip> | null {
     if (avatar.voiceSamples.length === 0) return null
-    const key = samplesKey(avatar.voiceSamples)
+    const pick = pickReference(avatar.voiceSamples)
+    const key = pick.assetIds.join(',')
     let clip = references.get(key)
     if (!clip) {
-      clip = referenceFromSamples(
-        db,
-        avatar.voiceSamples.map((sample) => sample.assetId)
-      )
+      clip = referenceFromSamples(db, pick.assetIds, pick.transcript)
       clip.catch(() => references.delete(key))
       references.set(key, clip)
     }

@@ -100,7 +100,11 @@
   só nos modelos com `supported_parameters.instructions`; sugerido `NATURAL_SPEECH_STYLE`).
   Testado com a chave real (21/12): Fish S2.1 Pro clonando, MAI Luana, Gemini 3.8 Flash TTS com
   instrução, ElevenLabs v3/v4, Qwen — todos 200 em 3–6 s. O clone copia a referência: amostra
-  robótica (voz do Windows) dá clone robótico. PCM de outros modelos supõe 24 kHz.
+  robótica (voz do Windows) dá clone robótico. PCM: 24 kHz, HeyGen 44,1 kHz (`pcmRateFor`).
+  Referência limpa (`REFERENCE_FILTER`: highpass, afftdn, loudnorm); a gravação mais nova com
+  texto lido (`avatar_voice_samples.transcript`, migração v9; o gravador manda o texto da tela) vai
+  inteira com o texto como parte `text`, senão todas juntas até 28 s (Qwen recusa ≥ 30 s). Fish e
+  HeyGen não recebem `instructions` (iriam entre colchetes no texto e seriam lidas).
 - Feito: avatares do DiceBear (task 74) — `@dicebear/core` + `@dicebear/collection` 9 (a coleção
   pede o core 9; o 11 não casa), carregados só ao abrir a aba. `contracts/avatar-styles.ts` liga as
   bocas de 7 estilos aos formatos (A–H, X; Toon Head e Personas têm poucas bocas e repetem).
