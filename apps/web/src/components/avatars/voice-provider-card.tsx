@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { Loader2, Play, Square } from 'lucide-react'
 import {
   DEFAULT_OPENROUTER_SPEECH_MODEL,
+  NATURAL_SPEECH_STYLE,
   voiceLabel,
   type Avatar,
   type AvatarVoice,
@@ -17,6 +18,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { FieldLabel } from '@/components/field-hint'
+import { Textarea } from '@/components/ui/textarea'
 import {
   Select,
   SelectContent,
@@ -32,7 +34,7 @@ const MY_VOICE = '__minha-voz__'
 const PREVIEW_TIMEOUT_MS = 180_000
 
 const sameVoice = (a: AvatarVoice, b: AvatarVoice) =>
-  a.provider === b.provider && a.model === b.model && a.voice === b.voice
+  a.provider === b.provider && a.model === b.model && a.voice === b.voice && a.style === b.style
 
 /** Voz inicial ao trocar de modelo: a própria voz se clona, senão a primeira em português. */
 function defaultVoiceFor(model: SpeechModelInfo | undefined): string | null {
@@ -79,10 +81,10 @@ export function VoiceProviderCard({
   const audioRef = useRef<HTMLAudioElement | null>(null)
 
   // Só volta ao salvo quando o avatar ou a voz salva mudam de fato (a página recarrega a lista).
-  const { provider: savedProvider, model: savedModel, voice: savedVoice } = avatar.voice
+  const { provider: savedProvider, model: savedModel, voice: savedVoice, style: savedStyle } = avatar.voice
   useEffect(
-    () => setDraft({ provider: savedProvider, model: savedModel, voice: savedVoice }),
-    [avatar.id, savedProvider, savedModel, savedVoice]
+    () => setDraft({ provider: savedProvider, model: savedModel, voice: savedVoice, style: savedStyle }),
+    [avatar.id, savedProvider, savedModel, savedVoice, savedStyle]
   )
 
   useEffect(() => {
@@ -129,14 +131,20 @@ export function VoiceProviderCard({
   const otherVoices = (model?.voices ?? []).filter((voice) => !model?.portugueseVoices.includes(voice))
 
   const chooseProvider = (provider: SpeechProviderId) => {
-    if (provider === 'elevenlabs') return setDraft({ provider, model: null, voice: null })
+    if (provider === 'elevenlabs') return setDraft({ provider, model: null, voice: null, style: null })
     const keep = avatar.voice.provider === 'openrouter' ? avatar.voice : null
-    setDraft(keep ?? { provider, model: DEFAULT_OPENROUTER_SPEECH_MODEL, voice: null })
+    setDraft(keep ?? { provider, model: DEFAULT_OPENROUTER_SPEECH_MODEL, voice: null, style: NATURAL_SPEECH_STYLE })
   }
 
   const chooseModel = (id: string) => {
     const next = models?.find((item) => item.id === id)
-    setDraft({ provider: 'openrouter', model: id, voice: defaultVoiceFor(next) })
+    // O jeito de falar continua ao trocar de modelo; volta ao natural se estava vazio.
+    setDraft((current) => ({
+      provider: 'openrouter',
+      model: id,
+      voice: defaultVoiceFor(next),
+      style: next?.instructions ? (current.style ?? NATURAL_SPEECH_STYLE) : current.style
+    }))
   }
 
   const save = async () => {
@@ -348,6 +356,47 @@ export function VoiceProviderCard({
               </p>
             ) : null}
             {needsVoice ? <p className="text-sm text-muted-foreground">Escolha uma voz: este modelo não clona.</p> : null}
+
+            {model?.instructions ? (
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <FieldLabel htmlFor="voice-style">Jeito de falar</FieldLabel>
+                  <div className="flex gap-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setDraft((current) => ({ ...current, style: NATURAL_SPEECH_STYLE }))}
+                      disabled={draft.style === NATURAL_SPEECH_STYLE}
+                    >
+                      Natural (sugerido)
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setDraft((current) => ({ ...current, style: null }))}
+                      disabled={!draft.style}
+                    >
+                      Sem instrução
+                    </Button>
+                  </div>
+                </div>
+                <Textarea
+                  id="voice-style"
+                  rows={3}
+                  maxLength={500}
+                  value={draft.style ?? ''}
+                  placeholder="Ex.: animada e próxima, como quem conta uma novidade para um amigo"
+                  onChange={(event) => setDraft((current) => ({ ...current, style: event.target.value || null }))}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Descreva como a voz deve soar: emoção, ritmo, pausas. Use "Ouvir teste" para comparar.
+                </p>
+              </div>
+            ) : model ? (
+              <p className="text-xs text-muted-foreground">Este modelo não aceita instruções de jeito de falar.</p>
+            ) : null}
           </div>
         )}
 

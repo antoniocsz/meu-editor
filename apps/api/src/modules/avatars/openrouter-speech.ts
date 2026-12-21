@@ -22,7 +22,7 @@ type Parameter = { type?: string; values?: unknown[] }
 type Modality = {
   type?: string
   supported_inputs?: { references?: { max?: number } }
-  supported_parameters?: { voice?: Parameter; response_format?: Parameter }
+  supported_parameters?: { voice?: Parameter; response_format?: Parameter; instructions?: Parameter }
 }
 interface CatalogModel {
   id?: string
@@ -50,7 +50,8 @@ export function summarizeModel(raw: CatalogModel): SpeechModelInfo | null {
     voices,
     portugueseVoices: portugueseVoices(voices),
     formats: formats.length > 0 ? formats : ['pcm'],
-    recommended: RECOMMENDED_SPEECH_MODELS.includes(raw.id)
+    recommended: RECOMMENDED_SPEECH_MODELS.includes(raw.id),
+    instructions: Boolean(speech.supported_parameters?.instructions)
   }
 }
 
@@ -122,6 +123,8 @@ export interface OpenRouterSpeakInput {
   /** Voz pronta do modelo; `null` usa o trecho de referência (clonagem). */
   voice: string | null
   reference: ReferenceClip | null
+  /** Jeito de falar; vai como `instructions` só se o modelo aceita. */
+  style?: string | null
 }
 
 export function createOpenRouterSpeech(fetcher: SpeechFetch, now: () => number = Date.now) {
@@ -167,6 +170,7 @@ export function createOpenRouterSpeech(fetcher: SpeechFetch, now: () => number =
     }
     const format = pickFormat(info)
     const body: Record<string, unknown> = { model: info.id, input: input.text, response_format: format }
+    if (input.style && info.instructions) body.instructions = input.style
     if (input.voice) body.voice = input.voice
     else if (input.reference) {
       body.input_references = [

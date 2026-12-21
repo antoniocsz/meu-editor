@@ -168,7 +168,7 @@ export function registerSpeechRoutes(app: FastifyInstance, db: Db, deps: SpeechD
     if (voice.provider === 'openrouter') {
       if (!voice.model) throw new SpeechError('escolha o modelo de fala do OpenRouter em Avatares', 400)
       const reference = voice.voice ? null : await referenceFor(avatar)
-      return openRouter.speak({ model: voice.model, text, voice: voice.voice, reference })
+      return openRouter.speak({ model: voice.model, text, voice: voice.voice, reference, style: voice.style })
     }
     const voiceId = await voiceIdFor(avatar.id)
     return synthesize(fetcher, voiceId, text)
@@ -232,7 +232,7 @@ export function registerSpeechRoutes(app: FastifyInstance, db: Db, deps: SpeechD
     },
     async (req, reply) => {
       const avatar = getAvatar(db, req.params.id)
-      const voice = req.body.voice ?? avatar.voice
+      const voice: AvatarVoice = req.body.voice ? { style: null, ...req.body.voice } : avatar.voice
       if (voice.provider !== 'openrouter') return fail(reply, 400, 'o teste de voz é para o OpenRouter')
       try {
         const audio = await speakAs(avatar, voice, req.body.text?.trim() || PREVIEW_TEXT)

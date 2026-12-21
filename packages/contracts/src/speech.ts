@@ -13,15 +13,26 @@ export interface AvatarVoice {
   provider: SpeechProviderId
   model: string | null
   voice: string | null
+  /**
+   * Jeito de falar mandado como `instructions` aos modelos que aceitam (Gemini, Fish, Qwen…);
+   * `null` não manda nada.
+   */
+  style: string | null
 }
 
-export const DEFAULT_AVATAR_VOICE: AvatarVoice = { provider: 'elevenlabs', model: null, voice: null }
+export const DEFAULT_AVATAR_VOICE: AvatarVoice = { provider: 'elevenlabs', model: null, voice: null, style: null }
+
+/** Jeito de falar sugerido: tira o tom de locutor e deixa a fala mais humana. */
+export const NATURAL_SPEECH_STYLE =
+  'Fale em português do Brasil de um jeito natural e caloroso, como numa conversa com um amigo: ' +
+  'entonação viva, ritmo tranquilo, pausas naturais e um sorriso na voz, sem soar como locutor.'
 
 export const AvatarVoiceSchema = Type.Object(
   {
     provider: Type.Union(SPEECH_PROVIDERS.map((id) => Type.Literal(id))),
     model: Type.Union([Type.String({ minLength: 1, maxLength: 200 }), Type.Null()]),
-    voice: Type.Union([Type.String({ minLength: 1, maxLength: 200 }), Type.Null()])
+    voice: Type.Union([Type.String({ minLength: 1, maxLength: 200 }), Type.Null()]),
+    style: Type.Optional(Type.Union([Type.String({ maxLength: 500 }), Type.Null()]))
   },
   { additionalProperties: false }
 )
@@ -42,19 +53,24 @@ export interface SpeechModelInfo {
   formats: string[]
   /** Entre os sugeridos para português. */
   recommended: boolean
+  /** Aceita o jeito de falar em texto livre (`instructions`). */
+  instructions: boolean
 }
 
 /** Modelo sugerido quando o criador escolhe o OpenRouter: clona a voz e fala português. */
 export const DEFAULT_OPENROUTER_SPEECH_MODEL = 'fish-audio/s2.1-pro'
 
 /**
- * Sugeridos para português, na ordem em que aparecem: clonagem primeiro, depois os que têm vozes
- * prontas em pt-BR.
+ * Sugeridos para português, na ordem em que aparecem: clonagem primeiro, depois os mais expressivos
+ * (Gemini aceita o jeito de falar; ElevenLabs v3 fala português com as vozes prontas) e os que têm
+ * vozes com nome em pt-BR.
  */
 export const RECOMMENDED_SPEECH_MODELS: readonly string[] = [
   'fish-audio/s2.1-pro',
   'fish-audio/s3-pro',
   'heygen/heygen-voice-1',
+  'google/gemini-3.8-flash-tts',
+  'elevenlabs/eleven-v3',
   'microsoft/mai-voice-2.1',
   'microsoft/mai-voice-2.1-flash',
   'hexgrad/kokoro-82m',

@@ -43,7 +43,7 @@ const CATALOG = {
     { id: 'hexgrad/kokoro-82m', name: 'Kokoro 82M', input_modalities: [{ type: 'text' }], output_modalities: [speech(['mp3', 'pcm'], voices(['af_bella', 'pf_dora', 'pm_alex']))] },
     { id: 'fish-audio/s2.1-pro', name: 'Fish Audio: S2.1 Pro', description: 'Clona.', input_modalities: [{ type: 'text' }, clones], output_modalities: [speech(['mp3', 'pcm'], { voice: { type: 'unknown' } })] },
     { id: 'fish-audio/s2.1-pro-free:free', name: 'Fish grátis', input_modalities: [{ type: 'text' }, clones], output_modalities: [speech(['mp3'])] },
-    { id: 'google/gemini-3.8-flash-tts', name: 'Gemini TTS', input_modalities: [{ type: 'text' }], output_modalities: [speech(['pcm', 'wav'], voices(['Kore']))] },
+    { id: 'google/gemini-3.8-flash-tts', name: 'Gemini TTS', input_modalities: [{ type: 'text' }], output_modalities: [speech(['pcm', 'wav'], { ...voices(['Kore']), instructions: { type: 'unknown' } })] },
     { id: 'heygen/heygen-voice-1', name: 'HeyGen Voice', input_modalities: [{ type: 'text' }, clones], output_modalities: [speech(['pcm'], voices(['bram']))] },
     { id: 'microsoft/mai-voice-2.1', name: 'MAI Voice 2.1', input_modalities: [{ type: 'text' }], output_modalities: [speech(['mp3', 'pcm'], voices(['en-US-Harper:MAI-Voice-2.1', 'pt-PT-Raquel:MAI-Voice-2.1', 'pt-BR-Luana:MAI-Voice-2.1']))] },
     { id: 'openai/gpt-4o', name: 'Só texto', output_modalities: [{ type: 'text' }] }
@@ -86,9 +86,9 @@ describe('catálogo de fala do OpenRouter', () => {
     expect(models.map((model) => model.id)).toEqual([
       'fish-audio/s2.1-pro',
       'heygen/heygen-voice-1',
+      'google/gemini-3.8-flash-tts',
       'microsoft/mai-voice-2.1',
-      'hexgrad/kokoro-82m',
-      'google/gemini-3.8-flash-tts'
+      'hexgrad/kokoro-82m'
     ])
     const fish = models[0]!
     expect(fish).toMatchObject({ cloning: true, voices: [], formats: ['mp3', 'pcm'], recommended: true })
@@ -96,7 +96,7 @@ describe('catálogo de fala do OpenRouter', () => {
     expect(mai.cloning).toBe(false)
     expect(mai.portugueseVoices).toEqual(['pt-BR-Luana:MAI-Voice-2.1', 'pt-PT-Raquel:MAI-Voice-2.1'])
     expect(models.find((model) => model.id === 'hexgrad/kokoro-82m')!.portugueseVoices).toEqual(['pf_dora', 'pm_alex'])
-    expect(models.find((model) => model.id === 'google/gemini-3.8-flash-tts')!.recommended).toBe(false)
+    expect(models.find((model) => model.id === 'google/gemini-3.8-flash-tts')).toMatchObject({ recommended: true, instructions: true })
   })
 
   it('reconhece vozes em português pelo nome', () => {
@@ -110,7 +110,7 @@ describe('catálogo de fala do OpenRouter', () => {
   })
 
   it('pede MP3, senão WAV, senão PCM; PCM ganha cabeçalho WAV de 24 kHz', () => {
-    const base = { id: 'x', name: 'x', description: '', cloning: false, voices: [], portugueseVoices: [], recommended: false }
+    const base = { id: 'x', name: 'x', description: '', cloning: false, voices: [], portugueseVoices: [], recommended: false, instructions: false }
     expect(pickFormat({ ...base, formats: ['mp3', 'pcm'] })).toBe('mp3')
     expect(pickFormat({ ...base, formats: ['pcm', 'wav'] })).toBe('wav')
     expect(pickFormat({ ...base, formats: ['pcm'] })).toBe('pcm')
@@ -186,15 +186,15 @@ describe('falas do avatar pelo OpenRouter', () => {
 
   it('guarda a voz do avatar; avatar antigo continua na ElevenLabs', async () => {
     const avatar = await createAvatar('Guarda')
-    expect(avatar.voice).toEqual({ provider: 'elevenlabs', model: null, voice: null })
+    expect(avatar.voice).toEqual({ provider: 'elevenlabs', model: null, voice: null, style: null })
     const missing = await setVoice(avatar.id, { provider: 'openrouter', model: null, voice: null })
     expect(missing.statusCode).toBe(400)
     expect(missing.json().error).toContain('modelo')
     const saved = await setVoice(avatar.id, { provider: 'openrouter', model: 'microsoft/mai-voice-2.1', voice: 'pt-BR-Luana:MAI-Voice-2.1' })
     expect(saved.statusCode).toBe(200)
-    expect(saved.json().voice).toEqual({ provider: 'openrouter', model: 'microsoft/mai-voice-2.1', voice: 'pt-BR-Luana:MAI-Voice-2.1' })
+    expect(saved.json().voice).toEqual({ provider: 'openrouter', model: 'microsoft/mai-voice-2.1', voice: 'pt-BR-Luana:MAI-Voice-2.1', style: null })
     const back = await setVoice(avatar.id, { provider: 'elevenlabs', model: 'qualquer', voice: 'x' })
-    expect(back.json().voice).toEqual({ provider: 'elevenlabs', model: null, voice: null })
+    expect(back.json().voice).toEqual({ provider: 'elevenlabs', model: null, voice: null, style: null })
     const bad = await setVoice(avatar.id, { provider: 'outro', model: null, voice: null })
     expect(bad.statusCode).toBe(400)
   })
@@ -237,6 +237,19 @@ describe('falas do avatar pelo OpenRouter', () => {
     const [call] = ttsCalls()
     expect(call!.body).toMatchObject({ model: 'heygen/heygen-voice-1', voice: 'bram', response_format: 'pcm' })
     expect(call!.body).not.toHaveProperty('input_references')
+  })
+
+  it('manda o jeito de falar só ao modelo que aceita instruções', async () => {
+    const avatar = await createAvatar('Jeito')
+    const style = 'Fale de um jeito natural, como numa conversa.'
+    const gemini = await setVoice(avatar.id, { provider: 'openrouter', model: 'google/gemini-3.8-flash-tts', voice: 'Kore', style: `  ${style} ` })
+    expect(gemini.json().voice.style).toBe(style)
+    expect((await speak(avatar.id, 'Oi.')).statusCode).toBe(201)
+    await setVoice(avatar.id, { provider: 'openrouter', model: 'microsoft/mai-voice-2.1', voice: 'pt-BR-Luana:MAI-Voice-2.1', style })
+    expect((await speak(avatar.id, 'Oi.')).statusCode).toBe(201)
+    const [first, second] = ttsCalls()
+    expect(first!.body).toMatchObject({ model: 'google/gemini-3.8-flash-tts', instructions: style, response_format: 'wav' })
+    expect(second!.body).not.toHaveProperty('instructions')
   })
 
   it('recusa modelo sem voz escolhida, sem gravações ou fora do catálogo', async () => {

@@ -116,7 +116,8 @@ function parseVoice(value: string | null | undefined): AvatarVoice {
     return {
       provider: parsed.provider,
       model: typeof parsed.model === 'string' && parsed.model ? parsed.model : null,
-      voice: typeof parsed.voice === 'string' && parsed.voice ? parsed.voice : null
+      voice: typeof parsed.voice === 'string' && parsed.voice ? parsed.voice : null,
+      style: typeof parsed.style === 'string' && parsed.style.trim() ? parsed.style.trim() : null
     }
   } catch {
     return { ...DEFAULT_AVATAR_VOICE }
@@ -208,7 +209,12 @@ export function updateAvatar(db: Db, id: string, patch: AvatarPatch): Avatar {
       ? current.voice
       : patch.voice.provider === 'elevenlabs'
         ? { ...DEFAULT_AVATAR_VOICE }
-        : { provider: patch.voice.provider, model: patch.voice.model?.trim() || null, voice: patch.voice.voice?.trim() || null }
+        : {
+          provider: patch.voice.provider,
+          model: patch.voice.model?.trim() || null,
+          voice: patch.voice.voice?.trim() || null,
+          style: patch.voice.style?.trim() || null
+        }
   if (voice.provider === 'openrouter' && !voice.model) {
     throw new AvatarInputError('escolha o modelo de fala do OpenRouter')
   }

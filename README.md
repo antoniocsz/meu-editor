@@ -36,7 +36,8 @@ local-first — roda no seu computador, como app desktop (Electron) ou no navega
   gera: ElevenLabs (clona a voz uma vez na conta; pede o plano Starter ou acima) ou OpenRouter (a
   mesma chave das imagens: clona a cada fala com um trecho de até 30 s das gravações, em modelos
   como Fish Audio S2.1 Pro, ou usa uma voz pronta em português, como a Luana do MAI Voice 2.1), com
-  "Ouvir teste" antes de escolher. As falas entram na faixa "Voz", tocam no player,
+  "Ouvir teste" antes de escolher. Nos modelos que aceitam (Gemini, Fish, Qwen), "Jeito de falar"
+  descreve a emoção e o ritmo — já vem com um estilo natural, de conversa. As falas entram na faixa "Voz", tocam no player,
   viram legendas com um clique e saem no MP4.
 - **Avatar falando no vídeo** — em Avatares, "Bocas" cria um bonequinho pronto (cores à escolha)
   ou recebe uma imagem por formato de boca; a aba "Estilos do DiceBear" sorteia personagens de 7
