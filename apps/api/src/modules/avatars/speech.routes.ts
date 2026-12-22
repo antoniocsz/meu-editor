@@ -41,8 +41,11 @@ export interface SpeechDeps {
 const MIN_LINE_SECONDS = 0.5
 /** Trecho da voz do avatar mandado ao OpenRouter: os serviços de clonagem pedem de 10 a 30 s. */
 export const REFERENCE_SECONDS = 28
-/** Gravação com texto até esta duração vai inteira (cortar desalinharia o texto). */
-export const TRANSCRIBED_REFERENCE_MAX_SECONDS = 45
+/**
+ * Gravação com texto até esta duração vai inteira (cortar desalinharia o texto). Qwen e Seed 1.5
+ * recusam referência acima de 30 s; mais longa, vale o caminho sem texto (cortado em 28 s).
+ */
+export const TRANSCRIBED_REFERENCE_MAX_SECONDS = 29
 /**
  * Limpa a referência antes de clonar: corta o ronco grave, tira o chiado de fundo e nivela o
  * volume (gravação baixa ou estourada deixa o clone abafado ou metálico).

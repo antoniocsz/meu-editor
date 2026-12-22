@@ -237,7 +237,7 @@ describe('falas do avatar pelo OpenRouter', () => {
   it('com texto lido, manda só a gravação mais nova com o texto, limpa e inteira', async () => {
     const avatar = await createAvatar('Com texto')
     await addSample(avatar.id)
-    const long = audio('sine=frequency=200', 36, 'webm', 'libopus')
+    const long = audio('sine=frequency=200', 28.8, 'webm', 'libopus')
     const saved = (await addSample(avatar.id, '  E aí,   tudo certo? ', long)).json()
     expect(saved.voiceSamples.map((sample: { transcript: string | null }) => sample.transcript)).toEqual([null, 'E aí, tudo certo?'])
     await setVoice(avatar.id, { provider: 'openrouter', model: 'fish-audio/s2.1-pro', voice: null })
@@ -247,9 +247,21 @@ describe('falas do avatar pelo OpenRouter', () => {
     expect(references).toHaveLength(2)
     expect(references[1]).toEqual({ type: 'text', text: 'E aí, tudo certo?' })
     const clip = Buffer.from(String((references[0]!.input_audio as { data: string }).data).split(',')[1]!, 'base64')
-    // só a gravação de 36 s, sem cortar em 30 s (o texto precisa casar com o áudio)
-    expect(durationOf(clip, 'mp3')).toBeGreaterThan(35)
-    expect(durationOf(clip, 'mp3')).toBeLessThan(37)
+    // só a gravação de 28,8 s, sem cortar em 28 s (o texto precisa casar com o áudio)
+    expect(durationOf(clip, 'mp3')).toBeGreaterThan(28.5)
+    expect(durationOf(clip, 'mp3')).toBeLessThan(29.1)
+  }, 30_000)
+
+  it('gravação com texto acima de 29 s não vai com o texto (Qwen e Seed recusam)', async () => {
+    const avatar = await createAvatar('Texto longo')
+    await addSample(avatar.id, 'Um texto lido bem comprido.', audio('sine=frequency=200', 36, 'webm', 'libopus'))
+    await setVoice(avatar.id, { provider: 'openrouter', model: 'fish-audio/s2.1-pro', voice: null })
+
+    expect((await speak(avatar.id, 'Oi.')).statusCode).toBe(201)
+    const references = ttsCalls()[0]!.body!.input_references as Array<Record<string, unknown>>
+    expect(references).toHaveLength(1)
+    const clip = Buffer.from(String((references[0]!.input_audio as { data: string }).data).split(',')[1]!, 'base64')
+    expect(durationOf(clip, 'mp3')).toBeLessThan(28.5)
   }, 30_000)
 
   it('usa a voz pronta sem referência e transforma PCM em áudio', async () => {
