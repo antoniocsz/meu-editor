@@ -103,8 +103,10 @@
   robótica (voz do Windows) dá clone robótico. PCM: 24 kHz, HeyGen 44,1 kHz (`pcmRateFor`).
   Referência limpa (`REFERENCE_FILTER`: highpass, afftdn, loudnorm); a gravação mais nova com
   texto lido (`avatar_voice_samples.transcript`, migração v9; o gravador manda o texto da tela) vai
-  inteira com o texto como parte `text`, senão todas juntas até 28 s (Qwen recusa ≥ 30 s). Fish e
-  HeyGen não recebem `instructions` (iriam entre colchetes no texto e seriam lidas).
+  inteira com o texto como parte `text` (até 29 s: Qwen e Seed 1.5 recusam > 30 s), senão todas
+  juntas até 28 s. Fish e HeyGen não recebem `instructions` (iriam entre colchetes e seriam lidas).
+  Teste com a voz do criador (22/12, gravação de 18 s + texto): Fish S2.1 Pro e Fish S3 Pro soaram
+  mais parecidos; uma gravação com texto saiu melhor que duas juntas.
 - Feito: avatares do DiceBear (task 74) — `@dicebear/core` + `@dicebear/collection` 9 (a coleção
   pede o core 9; o 11 não casa), carregados só ao abrir a aba. `contracts/avatar-styles.ts` liga as
   bocas de 7 estilos aos formatos (A–H, X; Toon Head e Personas têm poucas bocas e repetem).
