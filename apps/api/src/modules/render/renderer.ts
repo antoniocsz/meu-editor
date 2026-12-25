@@ -5,6 +5,7 @@ import ffmpegPath from 'ffmpeg-static'
 import ffprobeStatic from 'ffprobe-static'
 import {
   avatarBox,
+  blinkTimeline,
   DEFAULT_AVATAR_DISPLAY,
   mouthAsset,
   mouthTimeline,
@@ -12,6 +13,7 @@ import {
   DEFAULT_OVERLAY_ANIMATION,
   OVERLAY_LAYOUT,
   overlayMotionExpr,
+  withBlinks,
   type RenderFormat,
   type RenderJob,
   type VideoProject
@@ -289,8 +291,11 @@ export async function planAvatar(
   const display = narration?.display ?? DEFAULT_AVATAR_DISPLAY
   if (!narration?.avatarId || !narration.display?.show) return null
   let mouths
+  let blinkAsset: string | null
   try {
-    mouths = getAvatar(db, narration.avatarId).mouths
+    const avatar = getAvatar(db, narration.avatarId)
+    mouths = avatar.mouths
+    blinkAsset = avatar.blinkAssetId
   } catch {
     return null
   }
@@ -306,7 +311,9 @@ export async function planAvatar(
       return { start: line.start, duration: line.duration, cues }
     })
   )
-  const timeline = mouthTimeline(lines, total)
+  const mouthCuesAll = mouthTimeline(lines, total)
+  // Com a imagem de olhos fechados, o avatar pisca de tempos em tempos.
+  const timeline = blinkAsset ? withBlinks(mouthCuesAll, blinkTimeline(mouthCuesAll, total)) : mouthCuesAll
   const restAsset = getAsset(db, rest)
   const overlay = {
     inputIndex,
@@ -316,7 +323,7 @@ export async function planAvatar(
   const entries: string[] = ['ffconcat version 1.0']
   let last = rest
   for (const cue of timeline) {
-    last = mouthAsset(mouths, cue.shape) ?? rest
+    last = (cue.shape === 'blink' ? blinkAsset : mouthAsset(mouths, cue.shape)) ?? rest
     entries.push(`file ${concatPath(assetFilePath(getAssetFile(db, last)))}`, `duration ${(cue.end - cue.start).toFixed(3)}`)
   }
   // O último arquivo se repete sem duração: sem isso o concat ignora a duração do anterior.
@@ -361,7 +368,8 @@ function avatarAssetIds(db: Db, project: VideoProject): string[] {
   const narration = project.narration
   if (!narration?.avatarId || !narration.display?.show) return []
   try {
-    return Object.values(getAvatar(db, narration.avatarId).mouths)
+    const avatar = getAvatar(db, narration.avatarId)
+    return [...Object.values(avatar.mouths), ...(avatar.blinkAssetId ? [avatar.blinkAssetId] : [])]
   } catch {
     return []
   }

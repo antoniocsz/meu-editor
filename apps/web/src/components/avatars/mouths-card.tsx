@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Dices, Download, Loader2, Play, Square, Trash2, Upload, Wand2 } from 'lucide-react'
+import { Dices, Download, EyeOff, Loader2, Play, Square, Trash2, Upload, Wand2 } from 'lucide-react'
 import {
   AVATAR_STYLES,
   MOUTH_LABELS,
@@ -117,7 +117,7 @@ export function MouthsCard({
   const [seed, setSeed] = useState<string | null>(null)
   const [frame, setFrame] = useState(0)
   const [creating, setCreating] = useState(false)
-  const [uploading, setUploading] = useState<MouthShape | null>(null)
+  const [uploading, setUploading] = useState<MouthShape | 'blink' | null>(null)
   const [testing, setTesting] = useState<{ shape: MouthShape; source: LipSyncResult['source'] } | null>(null)
   const [loadingTest, setLoadingTest] = useState(false)
   const audioRef = useRef<HTMLAudioElement | null>(null)
@@ -200,6 +200,24 @@ export function MouthsCard({
         return
       }
       await patch({ mouths: { [shape]: asset.id } })
+    } catch (err) {
+      onError(errorMessage(err))
+    } finally {
+      setUploading(null)
+    }
+  }
+
+  /** Imagem de olhos fechados: com ela, o avatar pisca no vídeo. */
+  const uploadBlink = async (file: File) => {
+    setUploading('blink')
+    onError(null)
+    try {
+      const asset = await uploadPng(file, file.name)
+      if (!asset.mime.startsWith('image/')) {
+        onError('Este arquivo não é uma imagem.')
+        return
+      }
+      await patch({ blinkAssetId: asset.id })
     } catch (err) {
       onError(errorMessage(err))
     } finally {
@@ -454,6 +472,57 @@ export function MouthsCard({
               )
             })}
           </ul>
+        </div>
+
+        <div className="flex flex-wrap items-start gap-4 rounded-lg border p-3">
+          <div
+            className={cn(
+              'relative grid aspect-[4/5] w-20 shrink-0 place-items-center overflow-hidden rounded-md border bg-muted/40',
+              !avatar.blinkAssetId && 'border-dashed'
+            )}
+          >
+            {avatar.blinkAssetId ? (
+              <img src={fileUrl(avatar.blinkAssetId)} alt="Olhos fechados" className="size-full object-contain" />
+            ) : (
+              <EyeOff className="size-5 text-subtle-foreground" aria-hidden="true" />
+            )}
+            {uploading === 'blink' ? <Loader2 className="absolute size-5 animate-spin text-primary" aria-hidden="true" /> : null}
+          </div>
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <p className="text-sm font-medium">Piscar</p>
+            <p className="text-xs text-muted-foreground">
+              {avatar.blinkAssetId
+                ? 'O avatar pisca a cada 3 a 5 segundos no vídeo, de preferência nas pausas da fala.'
+                : 'Envie o avatar de olhos fechados e boca em repouso, no mesmo tamanho e enquadramento das bocas, e ele pisca de tempos em tempos no vídeo.'}
+            </p>
+            <div className="flex gap-1">
+              <input
+                id="mouth-blink"
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  event.target.value = ''
+                  if (file) void uploadBlink(file)
+                }}
+              />
+              <Button size="sm" variant="outline" onClick={() => document.getElementById('mouth-blink')?.click()}>
+                <Upload aria-hidden="true" />
+                {avatar.blinkAssetId ? 'Trocar imagem' : 'Enviar olhos fechados'}
+              </Button>
+              {avatar.blinkAssetId ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void patch({ blinkAssetId: null }).catch((err) => onError(errorMessage(err)))}
+                >
+                  <Trash2 aria-hidden="true" />
+                  Tirar
+                </Button>
+              ) : null}
+            </div>
+          </div>
         </div>
 
         {ready ? (

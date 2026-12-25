@@ -76,12 +76,13 @@ describe('render com o avatar falando', () => {
     const speech = await upload('fala.wav', 'audio/wav', make(['-f', 'lavfi', '-i', 'sine=frequency=300:duration=1.5', '-c:a', 'pcm_s16le'], 'wav'))
     const red = await upload('repouso.png', 'image/png', make(['-f', 'lavfi', '-i', 'color=c=red:s=64x64', '-frames:v', '1'], 'png'))
     const blue = await upload('aberta.png', 'image/png', make(['-f', 'lavfi', '-i', 'color=c=blue:s=64x64', '-frames:v', '1'], 'png'))
+    const green = await upload('olhos.png', 'image/png', make(['-f', 'lavfi', '-i', 'color=c=lime:s=64x64', '-frames:v', '1'], 'png'))
 
     const avatar = (await app.inject({ method: 'POST', url: '/api/avatars', payload: { name: 'Boneco' } })).json()
     await app.inject({
       method: 'PATCH',
       url: `/api/avatars/${avatar.id}`,
-      payload: { mouths: { X: red.id, A: red.id, B: blue.id, C: blue.id, D: blue.id } }
+      payload: { mouths: { X: red.id, A: red.id, B: blue.id, C: blue.id, D: blue.id }, blinkAssetId: green.id }
     })
     const content = (await app.inject({ method: 'POST', url: '/api/contents', payload: { title: 'Boneco falando', format: 'video' } })).json()
     const saved = await app.inject({
@@ -117,6 +118,10 @@ describe('render com o avatar falando', () => {
     expect(during[2]).toBeGreaterThan(180)
     expect(during[0]).toBeLessThan(80)
     expect(after[0]).toBeGreaterThan(180)
+    // Piscada: a das 1,6 s cai na pausa antes da fala (0,85 s a 1 s), com os olhos fechados (verde).
+    const blinking = pixel(file, 0.92, 540, 960)
+    expect(blinking[1]).toBeGreaterThan(180)
+    expect(blinking[0]).toBeLessThan(80)
     // Fora do avatar continua o fundo cinza.
     const outside = pixel(file, 1.8, 40, 40)
     expect(Math.abs(outside[0]! - outside[2]!)).toBeLessThan(20)

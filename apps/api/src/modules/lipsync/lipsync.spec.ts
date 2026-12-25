@@ -7,9 +7,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { FastifyInstance } from 'fastify'
 import {
   avatarBox,
+  BLINK_SECONDS,
+  blinkingAt,
+  blinkTimeline,
   mouthAsset,
   mouthTimeline,
   shapeAt,
+  withBlinks,
   type MouthCue
 } from '@saas/contracts'
 import { buildApp } from '../../server'
@@ -90,12 +94,52 @@ describe('bocas (funções puras)', () => {
     expect(mouthAsset({}, 'A')).toBeNull()
   })
 
-  it('posiciona o avatar com tamanho par e margem', () => {
+  it('posiciona o avatar com tamanho par, margem nas laterais e colado embaixo', () => {
     const box = avatarBox({ show: true, position: 'bottom-right', size: 0.4 }, { width: 1080, height: 1920 }, { width: 512, height: 640 })
-    expect(box).toEqual({ x: 1080 - 432 - 43, y: 1920 - 540 - 43, width: 432, height: 540 })
+    expect(box).toEqual({ x: 1080 - 432 - 43, y: 1920 - 540, width: 432, height: 540 })
+    const odd = avatarBox({ show: true, position: 'bottom-left', size: 0.35 }, { width: 1080, height: 1920 }, { width: 100, height: 101 })
+    expect(odd.y + odd.height).toBe(1920)
+    expect(odd.x).toBe(43)
     const center = avatarBox({ show: true, position: 'center', size: 0.31 }, { width: 1080, height: 1080 }, { width: 100, height: 100 })
     expect(center.width % 2).toBe(0)
     expect(center.height % 2).toBe(0)
+  })
+})
+
+describe('piscar', () => {
+  it('pisca a cada 3 a 5 s, nos mesmos instantes, e prefere a pausa da fala', () => {
+    const silent: MouthCue[] = [{ start: 0, end: 20, shape: 'X' }]
+    const blinks = blinkTimeline(silent, 20)
+    expect(blinks.map((blink) => Number(blink.start.toFixed(2)))).toEqual([1.6, 5, 9.6, 12.4, 17.6])
+    for (const blink of blinks) expect(blink.end - blink.start).toBeCloseTo(BLINK_SECONDS)
+    // O fim do vídeo não muda as piscadas de antes dele.
+    expect(blinkTimeline([{ start: 0, end: 10, shape: 'X' }], 10)).toEqual(blinks.filter((blink) => blink.end <= 10))
+
+    // Falando de 1 s a 2,5 s: a piscada das 1,6 s vai para a pausa mais perto (antes da fala).
+    const talking: MouthCue[] = [
+      { start: 0, end: 1, shape: 'X' },
+      { start: 1, end: 2.5, shape: 'D' },
+      { start: 2.5, end: 3, shape: 'X' }
+    ]
+    expect(blinkTimeline(talking, 3)).toEqual([{ start: 1 - BLINK_SECONDS, end: 1 }])
+    // Fala longa, sem pausa perto: pisca falando mesmo.
+    const long: MouthCue[] = [{ start: 0, end: 10, shape: 'C' }]
+    expect(blinkTimeline(long, 10)[0]).toEqual({ start: 1.6, end: 1.6 + BLINK_SECONDS })
+    expect(blinkingAt(blinks, 1.65)).toBe(true)
+    expect(blinkingAt(blinks, 1.8)).toBe(false)
+  })
+
+  it('põe os olhos fechados no lugar da boca durante a piscada', () => {
+    const mouths: MouthCue[] = [
+      { start: 0, end: 1, shape: 'X' },
+      { start: 1, end: 2, shape: 'D' }
+    ]
+    expect(withBlinks(mouths, [{ start: 0.9, end: 1.1 }])).toEqual([
+      { start: 0, end: 0.9, shape: 'X' },
+      { start: 0.9, end: 1.1, shape: 'blink' },
+      { start: 1.1, end: 2, shape: 'D' }
+    ])
+    expect(withBlinks(mouths, [])).toEqual(mouths)
   })
 })
 
@@ -180,8 +224,15 @@ describe('bocas na API', () => {
     const cleared = await app.inject({ method: 'PATCH', url: `/api/avatars/${avatar.id}`, payload: { mouths: { D: null } } })
     expect(cleared.json().mouths).toEqual({ A: red.id })
 
+    const blink = await app.inject({ method: 'PATCH', url: `/api/avatars/${avatar.id}`, payload: { blinkAssetId: blue.id } })
+    expect(blink.json().blinkAssetId).toBe(blue.id)
+    const blinkWrong = await app.inject({ method: 'PATCH', url: `/api/avatars/${avatar.id}`, payload: { blinkAssetId: wav.id } })
+    expect(blinkWrong.statusCode).toBe(400)
+
     await app.inject({ method: 'DELETE', url: `/api/assets/${red.id}` })
     expect((await app.inject({ method: 'GET', url: `/api/avatars/${avatar.id}` })).json().mouths).toEqual({})
+    await app.inject({ method: 'DELETE', url: `/api/assets/${blue.id}` })
+    expect((await app.inject({ method: 'GET', url: `/api/avatars/${avatar.id}` })).json().blinkAssetId).toBeNull()
   })
 
   it('guarda o crédito do estilo DiceBear nas bocas e põe uma vez nos créditos do vídeo', async () => {

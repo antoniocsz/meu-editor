@@ -99,10 +99,14 @@ export function avatarBox(
   frame: { width: number; height: number },
   image: { width: number; height: number }
 ) {
-  const width = Math.round(frame.width * display.size)
-  const height = Math.round((width * image.height) / Math.max(1, image.width))
+  // Tamanhos pares: o H.264 em yuv420p não aceita dimensão ímpar.
+  const rawWidth = Math.round(frame.width * display.size)
+  const rawHeight = Math.round((rawWidth * image.height) / Math.max(1, image.width))
+  const width = rawWidth - (rawWidth % 2)
+  const height = rawHeight - (rawHeight % 2)
   const margin = Math.round(frame.width * AVATAR_MARGIN)
-  const bottom = frame.height - height - margin
+  // Nas posições de baixo o avatar encosta na borda inferior; a margem fica só nas laterais.
+  const bottom = frame.height - height
   const x =
     display.position === 'bottom-left'
       ? margin
@@ -110,8 +114,7 @@ export function avatarBox(
         ? frame.width - width - margin
         : Math.round((frame.width - width) / 2)
   const y = display.position === 'center' ? Math.round((frame.height - height) / 2) : bottom
-  // Tamanhos pares: o H.264 em yuv420p não aceita dimensão ímpar.
-  return { x, y, width: width - (width % 2), height: height - (height % 2) }
+  return { x, y, width, height }
 }
 
 export interface TimedCues {
@@ -152,5 +155,84 @@ export function mouthTimeline(lines: TimedCues[], total: number): MouthCue[] {
     cursor = Math.max(cursor, lineEnd)
   }
   push(cursor, total, 'X')
+  return out
+}
+
+/** Duração de uma piscada, em segundos (uns 4 quadros a 30 fps). */
+export const BLINK_SECONDS = 0.15
+/** Primeira piscada e intervalos entre as seguintes, em ciclo: variados para não parecer metrônomo. */
+const BLINK_FIRST = 1.6
+const BLINK_GAPS = [3.4, 4.6, 2.8, 5.2, 3.8, 4.2] as const
+/** Quanto a piscada pode andar para cair numa pausa da fala (boca em repouso). */
+const BLINK_SHIFT = 1.2
+/** Distância mínima entre duas piscadas. */
+const BLINK_MIN_GAP = 1.5
+
+export interface TimeSpan {
+  start: number
+  end: number
+}
+
+/**
+ * Piscadas do avatar no vídeo: uma a cada 3 a 5 segundos, sempre nos mesmos instantes (player e
+ * render iguais). Cada uma vai para a pausa da fala mais próxima, se houver uma perto; senão pisca
+ * falando mesmo, como gente.
+ */
+export function blinkTimeline(mouths: MouthCue[], total: number): TimeSpan[] {
+  const rests = mouths.filter((cue) => cue.shape === 'X' && cue.end - cue.start >= BLINK_SECONDS)
+  const out: TimeSpan[] = []
+  let planned = BLINK_FIRST
+  for (let index = 0; planned + BLINK_SECONDS <= total; index++) {
+    let start = planned
+    let best = Number.POSITIVE_INFINITY
+    for (const rest of rests) {
+      const candidate = Math.min(Math.max(planned, rest.start), rest.end - BLINK_SECONDS)
+      const distance = Math.abs(candidate - planned)
+      if (distance <= BLINK_SHIFT && distance < best) {
+        best = distance
+        start = candidate
+      }
+    }
+    const previous = out.at(-1)
+    if (start >= 0 && start + BLINK_SECONDS <= total && (!previous || start - previous.start >= BLINK_MIN_GAP)) {
+      out.push({ start, end: start + BLINK_SECONDS })
+    }
+    planned += BLINK_GAPS[index % BLINK_GAPS.length]!
+  }
+  return out
+}
+
+/** Se o avatar está de olhos fechados no tempo `time`. */
+export function blinkingAt(blinks: TimeSpan[], time: number): boolean {
+  return blinks.some((blink) => time >= blink.start && time < blink.end)
+}
+
+/** Imagem do rosto em cada trecho: um formato de boca ou os olhos fechados. */
+export type FaceShape = MouthShape | 'blink'
+export interface FaceCue {
+  start: number
+  end: number
+  shape: FaceShape
+}
+
+/** Junta as piscadas à linha do tempo da boca: durante a piscada, entra a imagem de olhos fechados. */
+export function withBlinks(mouths: MouthCue[], blinks: TimeSpan[]): FaceCue[] {
+  const out: FaceCue[] = []
+  const push = (start: number, end: number, shape: FaceShape) => {
+    if (end - start < 1e-6) return
+    const last = out.at(-1)
+    if (last && last.shape === shape && Math.abs(last.end - start) < 1e-6) last.end = end
+    else out.push({ start, end, shape })
+  }
+  for (const cue of mouths) {
+    let at = cue.start
+    for (const blink of blinks) {
+      if (blink.end <= at || blink.start >= cue.end) continue
+      push(at, Math.max(at, blink.start), cue.shape)
+      at = Math.min(cue.end, blink.end)
+      push(Math.max(cue.start, blink.start), at, 'blink')
+    }
+    push(at, cue.end, cue.shape)
+  }
   return out
 }

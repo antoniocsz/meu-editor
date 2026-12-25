@@ -13,6 +13,7 @@ type AvatarRow = {
   voice_clone_json?: string | null
   mouths_json?: string | null
   voice_json?: string | null
+  blink_asset_id?: string | null
   created_at: string
   updated_at: string
 }
@@ -126,11 +127,13 @@ function parseVoice(value: string | null | undefined): AvatarVoice {
   }
 }
 
+const assetExists = (db: Db, id: string) => Boolean(db.prepare('SELECT 1 AS ok FROM assets WHERE id = ?').get(id))
+
 /** Bocas cujas imagens ainda existem (a imagem pode ter sido apagada na Biblioteca). */
 function existingMouths(db: Db, mouths: Mouths): Mouths {
   const out: Mouths = {}
   for (const [shape, id] of Object.entries(mouths) as Array<[MouthShape, string]>) {
-    if (db.prepare('SELECT 1 AS ok FROM assets WHERE id = ?').get(id)) out[shape] = id
+    if (assetExists(db, id)) out[shape] = id
   }
   return out
 }
@@ -148,6 +151,7 @@ function avatarFrom(db: Db, row: AvatarRow, voiceSamples: VoiceSample[]): Avatar
       ? { provider: clone.provider, createdAt: clone.createdAt, upToDate: clone.samplesKey === samplesKey(voiceSamples) }
       : null,
     mouths: existingMouths(db, parseMouths(row.mouths_json)),
+    blinkAssetId: row.blink_asset_id && assetExists(db, row.blink_asset_id) ? row.blink_asset_id : null,
     voice: parseVoice(row.voice_json),
     createdAt: row.created_at,
     updatedAt: row.updated_at
@@ -195,6 +199,8 @@ export function updateAvatar(db: Db, id: string, patch: AvatarPatch): Avatar {
   const current = getAvatar(db, id)
   const imageAssetId = patch.imageAssetId === undefined ? current.imageAssetId : patch.imageAssetId
   assertImage(db, imageAssetId)
+  const blinkAssetId = patch.blinkAssetId === undefined ? current.blinkAssetId : patch.blinkAssetId
+  assertImage(db, blinkAssetId)
   const name = patch.name?.trim() || current.name
   const mouths: Mouths = { ...current.mouths }
   for (const [shape, assetId] of Object.entries(patch.mouths ?? {}) as Array<[MouthShape, string | null | undefined]>) {
@@ -221,11 +227,12 @@ export function updateAvatar(db: Db, id: string, patch: AvatarPatch): Avatar {
     throw new AvatarInputError('escolha o modelo de fala do OpenRouter')
   }
   db.prepare(
-    'UPDATE avatars SET name = ?, image_asset_id = ?, mouths_json = ?, voice_json = ?, updated_at = ? WHERE id = ?'
+    'UPDATE avatars SET name = ?, image_asset_id = ?, mouths_json = ?, blink_asset_id = ?, voice_json = ?, updated_at = ? WHERE id = ?'
   ).run(
     name,
     imageAssetId,
     JSON.stringify(mouths),
+    blinkAssetId,
     JSON.stringify(voice),
     now(),
     id

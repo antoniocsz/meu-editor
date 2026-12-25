@@ -74,25 +74,25 @@ function populatedV1() {
 }
 
 describe('migrações', () => {
-  it('aplica as versões 1 a 9 e não reaplica em um banco já migrado', () => {
+  it('aplica as versões 1 a 10 e não reaplica em um banco já migrado', () => {
     const db = openDb(':memory:')
-    expect(versions(db)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(versions(db)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
     expect(runMigrations(db)).toBe(0)
-    expect(versions(db)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(versions(db)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
     expect(foreignKeys(db)).toBe(1)
   })
 
   it('registra as versões em banco legado que já tinha as tabelas', () => {
     const db = new DatabaseSync(':memory:')
     db.exec('CREATE TABLE brands (id TEXT PRIMARY KEY, name TEXT NOT NULL)')
-    expect(runMigrations(db)).toBe(9)
-    expect(versions(db)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(runMigrations(db)).toBe(10)
+    expect(versions(db)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
   })
 
   it('faz rollback e não registra versão quando uma migração falha', () => {
     const db = openDb(':memory:')
     const failing: Migration = {
-      version: 10,
+      version: 11,
       name: 'falha-proposital',
       up: (database) => {
         database.exec('CREATE TABLE tmp_migration (id TEXT)')
@@ -101,7 +101,7 @@ describe('migrações', () => {
     }
 
     expect(() => runMigrations(db, [...MIGRATIONS, failing])).toThrow('boom')
-    expect(versions(db)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(versions(db)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
     expect(foreignKeys(db)).toBe(1)
     expect(
       db.prepare("SELECT name FROM sqlite_master WHERE name = 'tmp_migration'").get()
@@ -137,13 +137,14 @@ describe('migrações', () => {
     )
     expect(columnType(db, 'assets', 'cost_usd')).toBeUndefined()
 
-    expect(runMigrations(db)).toBe(7)
-    expect(versions(db)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(runMigrations(db)).toBe(8)
+    expect(versions(db)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
     expect(columnType(db, 'assets', 'cost_usd')).toBe('REAL')
     expect(columnType(db, 'assets', 'credit_json')).toBe('TEXT')
     expect(columnType(db, 'avatars', 'image_asset_id')).toBe('TEXT')
     expect(columnType(db, 'avatars', 'voice_clone_json')).toBe('TEXT')
     expect(columnType(db, 'avatars', 'mouths_json')).toBe('TEXT')
+    expect(columnType(db, 'avatars', 'blink_asset_id')).toBe('TEXT')
     expect(count(db, 'assets')).toBe(1)
     expect(db.prepare('SELECT name, cost_usd FROM assets WHERE id = ?').get('asset-1')).toEqual({
       name: 'Capa',
@@ -159,8 +160,8 @@ describe('migrações', () => {
   it('migra banco v1 populado preservando contagens e vínculos', () => {
     const db = populatedV1()
 
-    expect(runMigrations(db)).toBe(8)
-    expect(versions(db)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(runMigrations(db)).toBe(9)
+    expect(versions(db)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
     expect(foreignKeys(db)).toBe(1)
 
     expect(count(db, 'brands')).toBe(1)

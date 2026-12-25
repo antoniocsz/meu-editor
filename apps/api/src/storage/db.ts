@@ -287,6 +287,11 @@ const AVATAR_SAMPLE_TRANSCRIPT = `
     ALTER TABLE avatar_voice_samples ADD COLUMN transcript TEXT;
 `
 
+/** Imagem do avatar de olhos fechados, para piscar no vídeo. */
+const AVATAR_BLINK = `
+    ALTER TABLE avatars ADD COLUMN blink_asset_id TEXT;
+`
+
 /** Versões aplicadas em ordem; `IF NOT EXISTS` torna v1 segura em bancos antigos. */
 export const MIGRATIONS: Migration[] = [
   {
@@ -333,6 +338,11 @@ export const MIGRATIONS: Migration[] = [
     version: 9,
     name: 'avatar-sample-transcript',
     up: (db) => db.exec(AVATAR_SAMPLE_TRANSCRIPT)
+  },
+  {
+    version: 10,
+    name: 'avatar-blink',
+    up: (db) => db.exec(AVATAR_BLINK)
   }
 ]
 

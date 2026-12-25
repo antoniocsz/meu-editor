@@ -4,7 +4,10 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   DEFAULT_AVATAR_DISPLAY,
   avatarBox,
+  blinkTimeline,
+  blinkingAt,
   mouthAsset,
+  mouthTimeline,
   shapeAt,
   type Avatar,
   type LipSyncResult,
@@ -75,6 +78,21 @@ export function TalkingAvatar({
     }
   }, [assetIds, cues])
 
+  // Piscadas pela mesma conta do render: a linha do tempo da boca diz onde estão as pausas.
+  const blinkAsset = avatar?.blinkAssetId ?? null
+  const blinks = useMemo(() => {
+    if (!blinkAsset) return []
+    const lines = narration.lines.flatMap((line) =>
+      line.assetId && line.duration > 0
+        ? [{ start: line.start, duration: line.duration, cues: cues[line.assetId] ?? [] }]
+        : []
+    )
+    const end = lines.reduce((max, line) => Math.max(max, line.start + line.duration), 0)
+    // O fim do vídeo não muda onde cada piscada cai; basta cobrir bem além do que toca.
+    const horizon = Math.max(end, 3600)
+    return blinkTimeline(mouthTimeline(lines, horizon), horizon)
+  }, [blinkAsset, narration.lines, cues])
+
   const rest = avatar ? mouthAsset(avatar.mouths, 'X') : null
   const ratio = useImageRatio(rest ? `/api/assets/${rest}/file` : null)
   if (!avatar || !rest) return null
@@ -83,9 +101,9 @@ export function TalkingAvatar({
     (item) => item.assetId && time >= item.start && time < item.start + item.duration
   )
   const shape: MouthShape = line?.assetId ? shapeAt(cues[line.assetId] ?? [], time - line.start) : 'X'
-  const current = mouthAsset(avatar.mouths, shape) ?? rest
+  const current = (blinkAsset && blinkingAt(blinks, time) ? blinkAsset : mouthAsset(avatar.mouths, shape)) ?? rest
   const box = avatarBox(narration.display ?? DEFAULT_AVATAR_DISPLAY, { width, height }, ratio)
-  const images = [...new Set(Object.values(avatar.mouths))]
+  const images = [...new Set([...Object.values(avatar.mouths), ...(blinkAsset ? [blinkAsset] : [])])]
 
   return (
     <div

@@ -31,6 +31,11 @@ export interface Avatar {
   voice: AvatarVoice
   /** Imagem (asset) de cada formato de boca; o avatar fala no vídeo quando tem as de A a F. */
   mouths: Partial<Record<MouthShape, string>>
+  /**
+   * Imagem do avatar de olhos fechados (boca em repouso, mesmo enquadramento das bocas). Com ela,
+   * o avatar pisca de tempos em tempos no vídeo; `null` deixa os olhos sempre abertos.
+   */
+  blinkAssetId: string | null
   createdAt: string
   updatedAt: string
 }
@@ -47,6 +52,8 @@ export const AvatarPatchSchema = Type.Object(
   {
     name: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
     imageAssetId: Type.Optional(Type.Union([Type.String({ minLength: 1 }), Type.Null()])),
+    /** Imagem de olhos fechados para piscar; `null` tira. */
+    blinkAssetId: Type.Optional(Type.Union([Type.String({ minLength: 1 }), Type.Null()])),
     /** Troca as bocas informadas; `null` tira a imagem daquele formato. */
     mouths: Type.Optional(
       Type.Object(
