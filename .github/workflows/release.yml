@@ -1,0 +1,59 @@
+name: Release
+
+# Publica um release com o instalador Windows quando uma tag v* chega ao GitHub:
+#   git tag v0.4.0 && git push origin v0.4.0
+# A tag precisa bater com a "version" de apps/desktop/package.json.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Conferir a versão
+        id: version
+        run: |
+          version=$(node -p "require('./apps/desktop/package.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::A tag $GITHUB_REF_NAME não bate com a versão $version de apps/desktop/package.json"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Gerar o instalador
+        working-directory: apps/desktop
+        run: |
+          pnpm exec tsc -p tsconfig.json
+          node scripts/stage.mjs
+          pnpm exec electron-builder --win nsis --config electron-builder.yml --publish never
+
+      - name: Publicar o release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          exe="apps/desktop/release/Meu-Editor-Setup-$VERSION.exe"
+          test -f "$exe"
+          gh release create "$GITHUB_REF_NAME" "$exe" "$exe.blockmap" \
+            --title "Meu Editor $VERSION" \
+            --generate-notes
