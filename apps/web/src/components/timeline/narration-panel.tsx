@@ -437,7 +437,7 @@ export function NarrationPanel({
           <span>
             <span className="block font-medium">Dinâmica entre os avatares</span>
             <span className="block text-xs text-muted-foreground">
-              Quem fala fica na frente e maior, com um pulinho ao começar; quem ouve recua um pouco.
+              Quem fala fica na frente e maior; quem ouve recua um pouco e fica mais apagado.
             </span>
           </span>
         </label>

@@ -33,7 +33,7 @@ export const NarrationSchema = Type.Object(
     /** O avatar aparece falando no vídeo (precisa das bocas em Avatares). */
     display: Type.Optional(AvatarDisplaySchema),
     /**
-     * Dinâmica entre os avatares (quem fala em destaque, pulinho, balanço). Sem o campo, liga
+     * Dinâmica entre os avatares (quem fala em destaque, quem ouve recua). Sem o campo, liga
      * quando aparecem dois ou mais avatares.
      */
     motion: Type.Optional(Type.Boolean()),

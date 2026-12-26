@@ -79,7 +79,7 @@ export interface AvatarOverlay {
   height: number
   position?: AvatarPosition
   mirror?: boolean
-  /** Com a dinâmica entre avatares: os trechos em que este fala (foco, pulo, balanço). */
+  /** Com a dinâmica entre avatares: os trechos em que este fala (foco). */
   spans?: TalkSpan[] | null
 }
 
@@ -96,11 +96,10 @@ function avatarChain(avatar: AvatarOverlay, index: number): string[] {
   ]
 }
 
-/** Posição do avatar: centrado na caixa, apoiado na base dela e subindo com o pulo e o balanço. */
+/** Posição do avatar: centrado na caixa e apoiado na base dela (nunca sobe: a borda não aparece). */
 function avatarPlacement(avatar: AvatarOverlay): string {
   if (!avatar.spans) return `${avatar.x}:${avatar.y}`
-  const motion = avatarMotionFilters(avatarMotionExpr(avatar.spans))
-  return `x='${avatar.x}+(${avatar.width}-overlay_w)/2':y='${avatar.y}+${avatar.height}-overlay_h-${avatar.height}*${motion.lift}'`
+  return `x='${avatar.x}+(${avatar.width}-overlay_w)/2':y='${avatar.y}+${avatar.height}-overlay_h'`
 }
 
 export interface FilterPlan {

@@ -53,15 +53,13 @@ describe('dinâmica entre os avatares', () => {
     for (let t = 0; t <= 10; t += 0.01) {
       const state = avatarMotionAt(spans, t)
       expect(evalExpr(expr.focus, t)).toBeCloseTo(state.focus, 4)
-      expect(evalExpr(expr.hop, t)).toBeCloseTo(state.hop, 4)
       expect(evalExpr(filters.scale, t)).toBeCloseTo(state.scale, 4)
-      expect(evalExpr(filters.lift, t)).toBeCloseTo(state.lift, 4)
       expect(evalExpr(filters.brightness, t)).toBeCloseTo(state.brightness, 4)
       expect(evalExpr(filters.saturation, t)).toBeCloseTo(state.saturation, 4)
     }
   })
 
-  it('quem fala fica inteiro e vivo; quem ouve recua, sem troca seca', () => {
+  it('quem fala fica inteiro e vivo; quem ouve recua, sem troca seca nem tremer', () => {
     const talking = avatarMotionAt(spans, 2)
     expect(talking.focus).toBe(1)
     expect(talking.scale).toBe(1)
@@ -69,14 +67,12 @@ describe('dinâmica entre os avatares', () => {
     const listening = avatarMotionAt(spans, 5.5)
     expect(listening.focus).toBe(0)
     expect(listening.scale).toBeCloseTo(AVATAR_MOTION.idleScale)
-    expect(listening.lift).toBeCloseTo(0)
     expect(listening.saturation).toBeCloseTo(AVATAR_MOTION.idleSaturation)
     // A troca começa antes da fala e é suave (smoothstep): no meio da rampa, metade.
     expect(avatarMotionAt(spans, 1 - AVATAR_MOTION.rampSeconds / 2).focus).toBeCloseTo(0.5)
     expect(avatarMotionAt(spans, 0.8).focus).toBeGreaterThan(0)
-    // Pulinho só no começo do trecho, não na fala colada.
-    expect(avatarMotionAt(spans, 1 + AVATAR_MOTION.hopSeconds / 2).hop).toBeCloseTo(1)
-    expect(avatarMotionAt(spans, 3.4 + AVATAR_MOTION.hopSeconds / 2).hop).toBeCloseTo(0)
+    // Falas coladas não trocam o foco no meio.
+    expect(avatarMotionAt(spans, 3.2).focus).toBe(1)
   })
 
   it('a legenda sobe acima da cabeça do avatar de baixo', () => {
@@ -84,8 +80,7 @@ describe('dinâmica entre os avatares', () => {
     const bottomAvatar = { position: 'bottom-left' as const, box: { y: 1300, height: 620 } }
     expect(captionBottom(frame, [], 230)).toBe(230)
     expect(captionBottom(frame, [{ ...bottomAvatar, position: 'center' }], 230)).toBe(230)
-    const lifted = captionBottom(frame, [bottomAvatar], 230)
-    expect(lifted).toBeGreaterThan(frame - 1300 + 620 * AVATAR_MOTION.hopHeight)
+    expect(captionBottom(frame, [bottomAvatar], 230)).toBeGreaterThan(frame - 1300)
   })
 })
 
@@ -119,6 +114,8 @@ describe('filtro com a dinâmica', () => {
     expect(plan.filter).toContain('hflip')
     expect(plan.filter).toContain("scale=w='trunc(600*")
     expect(plan.filter).toMatch(/\[avf0\]overlay=.*enable='gt\(/)
+    // Apoiado na base da caixa (1300 + 620): só encolhe, nunca sobe e mostra o corte da imagem.
+    expect(plan.filter).toContain("y='1300+620-overlay_h'")
     // A legenda em caixa deixa de ficar a 80 px da base: vai para cima da cabeça.
     expect(plan.filter).not.toContain('y=h-th-80:')
     expect(plan.filter).toMatch(/y=h-th-(\d+):/)

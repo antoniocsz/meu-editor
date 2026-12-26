@@ -92,8 +92,8 @@
 - Feito: dinâmica entre os avatares (task 77) — `contracts/avatar-motion.ts` (`AVATAR_MOTION`,
   `talkSpans` junta falas com pausa < 0,8 s, `avatarMotionExpr`/`avatarMotionFilters` em `t` para o
   FFmpeg com `st`/`ld`, `avatarMotionAt` no player; teste confere que batem). Foco suavizado
-  (smoothstep, 0,25 s): quem ouve em 90%, brilho −0,06 e saturação 0,8; pulo de 0,35 s (3,5% da
-  altura) e balanço de 1,3 Hz. Render: `eq` em `yuva444p` (mantém o alfa), `scale` com
+  (smoothstep, 0,25 s): quem ouve em 90%, brilho −0,06 e saturação 0,8, sempre apoiado na base da
+  caixa (pulo e balanço foram tirados: erguiam o avatar, mostravam o corte do busto e tremiam). Render: `eq` em `yuva444p` (mantém o alfa), `scale` com
   `eval=frame`, `overlay` apoiado na base da caixa; quem fala vem por cima numa segunda cópia
   (`enable` pelo foco, a de trás some). `narration.motion` (sem valor: liga com 2+ na tela),
   `AvatarDisplay.mirror` (`hflip`). `captionBottom` sobe a legenda (caixa e ASS `bottom`) acima dos

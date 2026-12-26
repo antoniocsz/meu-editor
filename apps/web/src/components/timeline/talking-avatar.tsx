@@ -53,7 +53,7 @@ export function TalkingAvatar({
   lines: NarrationLine[]
   /** Posição no elenco: desencontra as piscadas, como no render. */
   phase: number
-  /** Com a dinâmica entre avatares: trechos em que este fala (foco, pulo, balanço). */
+  /** Com a dinâmica entre avatares: trechos em que este fala (foco, tamanho e cor). */
   spans: TalkSpan[] | null
   /** Caixa cheia do avatar no quadro, para a legenda subir acima dele. */
   onBox?: (box: { x: number; y: number; width: number; height: number } | null) => void
@@ -124,13 +124,13 @@ export function TalkingAvatar({
   const shape: MouthShape = line?.assetId ? shapeAt(cues[line.assetId] ?? [], time - line.start) : 'X'
   const current = (blinkAsset && blinkingAt(blinks, time) ? blinkAsset : mouthAsset(avatar.mouths, shape)) ?? rest
   const images = [...new Set([...Object.values(avatar.mouths), ...(blinkAsset ? [blinkAsset] : [])])]
-  // As mesmas contas do render: tamanho e subida pelo foco, apoiado na base da caixa.
+  // As mesmas contas do render: tamanho pelo foco, apoiado na base da caixa.
   const motion = spans ? avatarMotionAt(spans, time) : null
   const scale = motion?.scale ?? 1
   const shownWidth = box.width * scale
   const shownHeight = box.height * scale
   const left = box.x + (box.width - shownWidth) / 2
-  const top = box.y + box.height - shownHeight - box.height * (motion?.lift ?? 0)
+  const top = box.y + box.height - shownHeight
 
   return (
     <div
