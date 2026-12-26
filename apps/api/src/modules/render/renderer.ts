@@ -5,18 +5,25 @@ import ffmpegPath from 'ffmpeg-static'
 import ffprobeStatic from 'ffprobe-static'
 import {
   avatarBox,
+  avatarMotionExpr,
+  avatarMotionFilters,
   blinkTimeline,
+  captionBottom,
   mouthAsset,
   mouthTimeline,
   DEFAULT_CAPTION_STYLE,
   DEFAULT_OVERLAY_ANIMATION,
   OVERLAY_LAYOUT,
+  motionOn,
   overlayMotionExpr,
   speakerOf,
+  talkSpans,
   visibleCast,
   withBlinks,
   type RenderFormat,
+  type AvatarPosition,
   type RenderJob,
+  type TalkSpan,
   type VideoProject
 } from '@saas/contracts'
 import type { Db } from '../../storage'
@@ -26,7 +33,7 @@ import { getVideoProject, validateVideoProject } from '../video/repository'
 import { getAvatar } from '../avatars/repository'
 import { createLipSync } from '../lipsync/routes'
 import { updateRenderJob } from './repository'
-import { buildCaptionsAss } from './captions-ass'
+import { buildCaptionsAss, CAPTION_LAYOUT } from './captions-ass'
 
 export const FORMATS: Record<RenderFormat, [number, number]> = {
   '9:16': [1080, 1920],
@@ -70,6 +77,30 @@ export interface AvatarOverlay {
   y: number
   width: number
   height: number
+  position?: AvatarPosition
+  mirror?: boolean
+  /** Com a dinâmica entre avatares: os trechos em que este fala (foco, pulo, balanço). */
+  spans?: TalkSpan[] | null
+}
+
+/** Corrente de filtros de um avatar: imagem, espelho, cor e tamanho conforme o foco. */
+function avatarChain(avatar: AvatarOverlay, index: number): string[] {
+  const head = `[${avatar.inputIndex}:v]fps=30,format=rgba,scale=${avatar.width}:${avatar.height},setsar=1${avatar.mirror ? ',hflip' : ''}`
+  if (!avatar.spans) return [`${head}[avt${index}]`]
+  const motion = avatarMotionFilters(avatarMotionExpr(avatar.spans))
+  const size = (side: number) => `trunc(${side}*${motion.scale}/2)*2`
+  return [
+    // Quem ouve fica mais escuro e menos saturado (o eq trabalha em YUV com alfa).
+    `${head},format=yuva444p,eq=brightness='${motion.brightness}':saturation='${motion.saturation}':eval=frame,` +
+      `format=rgba,scale=w='${size(avatar.width)}':h='${size(avatar.height)}':eval=frame,split[avt${index}][avf${index}]`
+  ]
+}
+
+/** Posição do avatar: centrado na caixa, apoiado na base dela e subindo com o pulo e o balanço. */
+function avatarPlacement(avatar: AvatarOverlay): string {
+  if (!avatar.spans) return `${avatar.x}:${avatar.y}`
+  const motion = avatarMotionFilters(avatarMotionExpr(avatar.spans))
+  return `x='${avatar.x}+(${avatar.width}-overlay_w)/2':y='${avatar.y}+${avatar.height}-overlay_h-${avatar.height}*${motion.lift}'`
 }
 
 export interface FilterPlan {
@@ -133,11 +164,24 @@ export function buildFilter(
   let canvas = '[base]'
   avatars.forEach((avatar, index) => {
     parts.push(
-      `[${avatar.inputIndex}:v]fps=30,scale=${avatar.width}:${avatar.height},format=rgba,setsar=1[avt${index}]`,
-      `${canvas}[avt${index}]overlay=${avatar.x}:${avatar.y}:eof_action=pass:format=auto[withavatar${index}]`
+      ...avatarChain(avatar, index),
+      // Com a dinâmica, esta cópia some enquanto a da frente (abaixo) aparece: borda sem dobrar.
+      `${canvas}[avt${index}]overlay=${avatarPlacement(avatar)}:eof_action=pass:format=auto` +
+        `${avatar.spans ? `:enable='lte(${avatarMotionExpr(avatar.spans).focus},0.5)'` : ''}[withavatar${index}]`
     )
     canvas = `[withavatar${index}]`
   })
+  // Quem fala passa para a frente: uma segunda cópia por cima, ligada enquanto o foco é dele.
+  avatars.forEach((avatar, index) => {
+    if (!avatar.spans) return
+    const focus = avatarMotionExpr(avatar.spans).focus
+    parts.push(
+      `${canvas}[avf${index}]overlay=${avatarPlacement(avatar)}:eof_action=pass:format=auto:enable='gt(${focus},0.5)'[front${index}]`
+    )
+    canvas = `[front${index}]`
+  })
+  // Com avatar embaixo, a legenda sobe para não cobrir o rosto.
+  const placed = avatars.flatMap((avatar) => (avatar.position ? [{ position: avatar.position, box: avatar }] : []))
 
   const draw: string[] = []
   const font = fontOption()
@@ -149,19 +193,25 @@ export function buildFilter(
     const file = `cap-${jobId}-captions.ass`
     fs.writeFileSync(
       path.join(exportDir, file),
-      buildCaptionsAss(project.captions, captionStyle, { width, height, font: assFontName }),
+      buildCaptionsAss(project.captions, captionStyle, {
+        width,
+        height,
+        font: assFontName,
+        bottom: captionBottom(height, placed, Math.round(height * CAPTION_LAYOUT.bottomMargin))
+      }),
       'utf8'
     )
     draw.push(`subtitles=filename=${file}${fontsDir ? `:fontsdir=${fontsDir}` : ''}`)
   }
 
   const boxCaptions = captionStyle.preset === 'box' ? project.captions : []
+  const boxBottom = captionBottom(height, placed, 80)
   boxCaptions.forEach((caption, index) => {
     const file = `cap-${jobId}-${index}.txt`
     fs.writeFileSync(path.join(exportDir, file), caption.text, 'utf8')
     draw.push(
       `drawtext=textfile=${file}:${font}:fontsize=48:fontcolor=white:expansion=none:` +
-        'box=1:boxcolor=black@0.5:boxborderw=12:x=(w-text_w)/2:y=h-th-80:' +
+        `box=1:boxcolor=black@0.5:boxborderw=12:x=(w-text_w)/2:y=h-th-${boxBottom}:` +
         `enable='between(t,${caption.start},${caption.end})'`
     )
   })
@@ -339,7 +389,10 @@ async function planAvatar(
   const restAsset = getAsset(db, rest)
   const overlay = {
     inputIndex,
-    ...avatarBox(member.display, frame, { width: restAsset.width ?? 512, height: restAsset.height ?? 512 })
+    ...avatarBox(member.display, frame, { width: restAsset.width ?? 512, height: restAsset.height ?? 512 }),
+    position: member.display.position,
+    mirror: Boolean(member.display.mirror),
+    spans: motionOn(narration) ? talkSpans(own) : null
   }
 
   const entries: string[] = ['ffconcat version 1.0']
@@ -555,7 +608,11 @@ async function runRender(
     if (audioPath) args.push('-i', audioPath)
     for (const id of plan.narrationAssetIds) args.push('-i', assetFilePath(getAssetFile(db, id)))
     for (const avatar of avatars) args.push('-f', 'concat', '-safe', '0', '-i', avatar.listFile)
-    args.push('-filter_complex', plan.filter, '-map', '[vout]')
+    // O filtro vai num arquivo: com vários avatares e legendas ele passa do limite da linha de
+    // comando do Windows (32 mil caracteres).
+    const filterFile = `cap-${job.id}-filter.txt`
+    fs.writeFileSync(path.join(exportDir, filterFile), plan.filter, 'utf8')
+    args.push('-filter_complex_script', filterFile, '-map', '[vout]')
     if (plan.hasAudio) {
       args.push('-map', plan.audioLabel)
       if (audioPath) args.push('-shortest')

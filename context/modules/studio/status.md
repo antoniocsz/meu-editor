@@ -89,6 +89,16 @@
   ou volume médio < -50 dB. Página `/avatares` com gravador (sem eco/ruído/ganho automático,
   medidor, ouvir antes de salvar). Desktop libera só `media` de áudio vindo da página do editor.
   Próximo: avatar 3D (VRM) ou realista por API, se fizer falta.
+- Feito: dinâmica entre os avatares (task 77) — `contracts/avatar-motion.ts` (`AVATAR_MOTION`,
+  `talkSpans` junta falas com pausa < 0,8 s, `avatarMotionExpr`/`avatarMotionFilters` em `t` para o
+  FFmpeg com `st`/`ld`, `avatarMotionAt` no player; teste confere que batem). Foco suavizado
+  (smoothstep, 0,25 s): quem ouve em 90%, brilho −0,06 e saturação 0,8; pulo de 0,35 s (3,5% da
+  altura) e balanço de 1,3 Hz. Render: `eq` em `yuva444p` (mantém o alfa), `scale` com
+  `eval=frame`, `overlay` apoiado na base da caixa; quem fala vem por cima numa segunda cópia
+  (`enable` pelo foco, a de trás some). `narration.motion` (sem valor: liga com 2+ na tela),
+  `AvatarDisplay.mirror` (`hflip`). `captionBottom` sobe a legenda (caixa e ASS `bottom`) acima dos
+  avatares de baixo. Filtro em arquivo (`-filter_complex_script`). Tonho e Miih "de lado" no app
+  instalado: poses em três quartos geradas no OpenRouter (Gemini), fundo verde recortado.
 - Feito: vários avatares no mesmo vídeo (task 76) — `NarrationLine.avatarId` opcional (sem ele, o
   principal `narration.avatarId`; narração antiga igual) e `narration.cast` (exibição dos outros).
   `contracts/narration.ts`: `speakerOf`, `narrationSpeakers`, `displayFor` (sem ajuste, o segundo

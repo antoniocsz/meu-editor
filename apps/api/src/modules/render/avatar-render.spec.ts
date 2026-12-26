@@ -203,5 +203,12 @@ describe('render com o avatar falando', () => {
     expect(miihAt(2.5)[2]).toBeGreaterThan(180)
     expect(tonhoAt(2.5)[0]).toBeGreaterThan(180)
     expect(tonhoAt(2.5)[2]).toBeLessThan(80)
+    // Dinâmica (ligada com dois na tela): quem ouve recua para 90%, então o canto da caixa cheia
+    // (x 48, y 1610) é avatar enquanto o Tonho fala e vira fundo cinza enquanto ele ouve.
+    const corner = (time: number) => pixel(file, time, 48, 1610)
+    const speaking = corner(1) // boca aberta: azul
+    expect(Math.abs(speaking[0]! - speaking[2]!)).toBeGreaterThan(100)
+    const listening = corner(2.5)
+    expect(Math.abs(listening[0]! - listening[2]!)).toBeLessThan(20)
   }, 120_000)
 })

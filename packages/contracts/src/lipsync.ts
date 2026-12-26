@@ -79,7 +79,9 @@ export const AvatarDisplaySchema = Type.Object(
     show: Type.Boolean(),
     position: Type.Union(AVATAR_POSITIONS.map((position) => Type.Literal(position))),
     /** Largura do avatar em fração da largura do vídeo. */
-    size: Type.Number({ minimum: 0.15, maximum: 0.9 })
+    size: Type.Number({ minimum: 0.15, maximum: 0.9 }),
+    /** Espelha a imagem: o avatar desenhado olhando para um lado passa a olhar para o outro. */
+    mirror: Type.Optional(Type.Boolean())
   },
   { additionalProperties: false }
 )

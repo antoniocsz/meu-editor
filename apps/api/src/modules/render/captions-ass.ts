@@ -25,6 +25,8 @@ export interface AssLayout {
   height: number
   /** Nome da fonte (precisa existir no `fontsdir` passado ao filtro). */
   font: string
+  /** Distância da legenda até a base, em pixels (sem ela, 12% da altura). */
+  bottom?: number
 }
 
 /**
@@ -47,7 +49,7 @@ export function buildCaptionsAss(captions: VideoCaption[], style: CaptionStyle, 
   const isWord = style.preset === 'word'
   const size = Math.round(short * (isWord ? CAPTION_LAYOUT.wordSize : CAPTION_LAYOUT.highlightSize))
   const outline = Math.max(2, Math.round(size / 14))
-  const margin = Math.round(layout.height * CAPTION_LAYOUT.bottomMargin)
+  const margin = layout.bottom ?? Math.round(layout.height * CAPTION_LAYOUT.bottomMargin)
   const side = Math.round(layout.width * 0.07)
   const color = assColor(style.color)
   const white = '&H00FFFFFF&'

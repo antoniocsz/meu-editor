@@ -32,6 +32,11 @@ export const NarrationSchema = Type.Object(
     lines: Type.Array(NarrationLineSchema, { maxItems: 200 }),
     /** O avatar aparece falando no vídeo (precisa das bocas em Avatares). */
     display: Type.Optional(AvatarDisplaySchema),
+    /**
+     * Dinâmica entre os avatares (quem fala em destaque, pulinho, balanço). Sem o campo, liga
+     * quando aparecem dois ou mais avatares.
+     */
+    motion: Type.Optional(Type.Boolean()),
     /** Exibição dos outros avatares que falam no vídeo (o principal fica em `display`). */
     cast: Type.Optional(
       Type.Array(
@@ -88,6 +93,11 @@ export function visibleCast(narration: Pick<Narration, 'avatarId' | 'lines' | 'd
   return narrationSpeakers(narration)
     .map((avatarId, index) => ({ avatarId, display: displayFor(narration, avatarId), phase: index }))
     .filter((entry) => entry.display.show)
+}
+
+/** Se o vídeo usa a dinâmica entre os avatares (o padrão é ligada com dois ou mais na tela). */
+export function motionOn(narration: Pick<Narration, 'avatarId' | 'lines' | 'display' | 'cast' | 'motion'>): boolean {
+  return narration.motion ?? visibleCast(narration).length > 1
 }
 
 /** Tira acentos e caixa, para casar "Tonho:" com o avatar "Tonho". */

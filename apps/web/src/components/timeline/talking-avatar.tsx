@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   avatarBox,
+  avatarMotionAt,
   blinkTimeline,
   blinkingAt,
   mouthAsset,
@@ -13,7 +14,8 @@ import {
   type MouthCue,
   type AvatarDisplay,
   type MouthShape,
-  type NarrationLine
+  type NarrationLine,
+  type TalkSpan
 } from '@saas/contracts'
 import { api } from '@/lib/api'
 
@@ -39,6 +41,8 @@ export function TalkingAvatar({
   display,
   lines,
   phase,
+  spans,
+  onBox,
   time,
   width,
   height
@@ -49,6 +53,10 @@ export function TalkingAvatar({
   lines: NarrationLine[]
   /** Posição no elenco: desencontra as piscadas, como no render. */
   phase: number
+  /** Com a dinâmica entre avatares: trechos em que este fala (foco, pulo, balanço). */
+  spans: TalkSpan[] | null
+  /** Caixa cheia do avatar no quadro, para a legenda subir acima dele. */
+  onBox?: (box: { x: number; y: number; width: number; height: number } | null) => void
   time: number
   width: number
   height: number
@@ -102,6 +110,12 @@ export function TalkingAvatar({
 
   const rest = avatar ? mouthAsset(avatar.mouths, 'X') : null
   const ratio = useImageRatio(rest ? `/api/assets/${rest}/file` : null)
+  const box = avatarBox(display, { width, height }, ratio)
+  const ready = Boolean(avatar && rest)
+  useEffect(() => {
+    onBox?.(ready ? box : null)
+    // A caixa só muda com a exibição, o quadro ou a proporção da imagem.
+  }, [ready, box.x, box.y, box.width, box.height])
   if (!avatar || !rest) return null
 
   const line = lines.find(
@@ -109,17 +123,28 @@ export function TalkingAvatar({
   )
   const shape: MouthShape = line?.assetId ? shapeAt(cues[line.assetId] ?? [], time - line.start) : 'X'
   const current = (blinkAsset && blinkingAt(blinks, time) ? blinkAsset : mouthAsset(avatar.mouths, shape)) ?? rest
-  const box = avatarBox(display, { width, height }, ratio)
   const images = [...new Set([...Object.values(avatar.mouths), ...(blinkAsset ? [blinkAsset] : [])])]
+  // As mesmas contas do render: tamanho e subida pelo foco, apoiado na base da caixa.
+  const motion = spans ? avatarMotionAt(spans, time) : null
+  const scale = motion?.scale ?? 1
+  const shownWidth = box.width * scale
+  const shownHeight = box.height * scale
+  const left = box.x + (box.width - shownWidth) / 2
+  const top = box.y + box.height - shownHeight - box.height * (motion?.lift ?? 0)
 
   return (
     <div
       className="pointer-events-none absolute"
       style={{
-        left: `${(box.x / width) * 100}%`,
-        top: `${(box.y / height) * 100}%`,
-        width: `${(box.width / width) * 100}%`,
-        height: `${(box.height / height) * 100}%`
+        left: `${(left / width) * 100}%`,
+        top: `${(top / height) * 100}%`,
+        width: `${(shownWidth / width) * 100}%`,
+        height: `${(shownHeight / height) * 100}%`,
+        zIndex: motion && motion.focus > 0.5 ? 2 : 1,
+        transform: display.mirror ? 'scaleX(-1)' : undefined,
+        filter: motion
+          ? `brightness(${(1 + motion.brightness).toFixed(3)}) saturate(${motion.saturation.toFixed(3)})`
+          : undefined
       }}
       aria-hidden="true"
     >

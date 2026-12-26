@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import { Pause, Play } from 'lucide-react'
 import {
   activeWordIndex,
@@ -13,7 +13,10 @@ import {
   type VideoCaption,
   type VideoClip,
   type VideoOverlay,
+  captionBottom,
+  motionOn,
   speakerOf,
+  talkSpans,
   visibleCast
 } from '@saas/contracts'
 import { Button } from '@/components/ui/button'
@@ -251,15 +254,36 @@ export function PreviewPlayer({
   )
   const voiceVolume = Math.min(1, Math.max(0, narration?.volume ?? 1))
   // Avatares na tela, cada um com as falas dele (memorizado: a lista não muda a cada quadro).
-  const cast = useMemo(
-    () =>
-      narration
-        ? visibleCast(narration).map((member) => ({
-          ...member,
-          lines: narration.lines.filter((line) => speakerOf(narration, line) === member.avatarId)
-        }))
-        : [],
-    [narration]
+  const cast = useMemo(() => {
+    if (!narration) return []
+    const dynamic = motionOn(narration)
+    return visibleCast(narration).map((member) => {
+      const lines = narration.lines.filter((line) => speakerOf(narration, line) === member.avatarId)
+      const voicedLines = lines.filter((line) => line.assetId && line.duration > 0)
+      return { ...member, lines, spans: dynamic ? talkSpans(voicedLines) : null }
+    })
+  }, [narration])
+  // Caixas dos avatares na tela: a legenda sobe acima dos que ficam embaixo.
+  const [boxes, setBoxes] = useState<Record<string, { x: number; y: number; width: number; height: number }>>({})
+  const reportBox = useCallback(
+    (avatarId: string, box: { x: number; y: number; width: number; height: number } | null) =>
+      setBoxes((current) => {
+        const same = box && current[avatarId] && JSON.stringify(current[avatarId]) === JSON.stringify(box)
+        if (same || (!box && !current[avatarId])) return current
+        const next = { ...current }
+        if (box) next[avatarId] = box
+        else delete next[avatarId]
+        return next
+      }),
+    []
+  )
+  const captionLift = captionBottom(
+    height,
+    cast.flatMap((member) => {
+      const box = boxes[member.avatarId]
+      return box ? [{ position: member.display.position, box }] : []
+    }),
+    0
   )
   useEffect(() => {
     for (const line of voiced) {
@@ -314,6 +338,8 @@ export function PreviewPlayer({
             display={member.display}
             lines={member.lines}
             phase={member.phase}
+            spans={member.spans}
+            onBox={(box) => reportBox(member.avatarId, box)}
             time={time}
             width={width}
             height={height}
@@ -325,7 +351,14 @@ export function PreviewPlayer({
         ) : null}
 
         {activeCaption ? (
-          <CaptionView caption={activeCaption} style={captionStyle} time={time} width={width} height={height} />
+          <CaptionView
+            caption={activeCaption}
+            style={captionStyle}
+            time={time}
+            width={width}
+            height={height}
+            lift={captionLift / height}
+          />
         ) : null}
       </div>
 
@@ -397,7 +430,7 @@ function OverlayView({
 
   return (
     <div
-      className="pointer-events-none absolute inset-x-[4%] flex justify-center text-center font-sans font-bold text-white"
+      className="pointer-events-none absolute inset-x-[4%] z-10 flex justify-center text-center font-sans font-bold text-white"
       style={{
         ...anchor,
         fontSize: toCqw(size),
@@ -425,17 +458,24 @@ function CaptionView({
   style,
   time,
   width,
-  height
+  height,
+  lift
 }: {
   caption: VideoCaption
   style: CaptionStyle
   time: number
   width: number
   height: number
+  /** Com avatar embaixo: distância mínima até a base, em fração da altura (0 = a de sempre). */
+  lift: number
 }) {
+  const above = `${(lift * 100).toFixed(2)}%`
   if (style.preset === 'box') {
     return (
-      <div className="pointer-events-none absolute inset-x-3 bottom-4 flex justify-center">
+      <div
+        className="pointer-events-none absolute inset-x-3 z-10 flex justify-center"
+        style={{ bottom: lift > 0 ? `max(1rem, ${above})` : '1rem' }}
+      >
         <span className="rounded bg-black/70 px-3 py-1 text-center text-sm text-white">{caption.text}</span>
       </div>
     )
@@ -449,8 +489,8 @@ function CaptionView({
 
   return (
     <div
-      className="pointer-events-none absolute inset-x-[7%] flex justify-center text-center font-sans font-extrabold leading-tight text-white"
-      style={{ bottom: '12%', fontSize: `${size}cqw`, textShadow: outline }}
+      className="pointer-events-none absolute inset-x-[7%] z-10 flex justify-center text-center font-sans font-extrabold leading-tight text-white"
+      style={{ bottom: lift > 0 ? `max(12%, ${above})` : '12%', fontSize: `${size}cqw`, textShadow: outline }}
     >
       {style.preset === 'word' ? (
         <span style={{ color: style.color }}>{words[Math.max(0, active)]?.text}</span>

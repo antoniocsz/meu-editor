@@ -9,6 +9,7 @@ import {
   type AvatarPosition,
   displayFor,
   lineEnd,
+  motionOn,
   narrationSpeakers,
   sequenceLines,
   speakerOf,
@@ -425,6 +426,23 @@ export function NarrationPanel({
         />
       ))}
 
+      {speakers.length > 1 ? (
+        <label className="flex items-start gap-2 rounded-lg border p-3 text-sm">
+          <input
+            type="checkbox"
+            checked={motionOn(narration)}
+            onChange={(event) => onChange((current) => ({ ...current, motion: event.target.checked }))}
+            className="mt-0.5 size-4 accent-primary"
+          />
+          <span>
+            <span className="block font-medium">Dinâmica entre os avatares</span>
+            <span className="block text-xs text-muted-foreground">
+              Quem fala fica na frente e maior, com um pulinho ao começar; quem ouve recua um pouco.
+            </span>
+          </span>
+        </label>
+      ) : null}
+
       {dialogueOpen ? (
         <div className="space-y-2 rounded-lg border p-3">
           <FieldLabel
@@ -735,6 +753,15 @@ function AvatarDisplayFields({
               />
               <span className="w-11 text-right font-mono text-xs">{Math.round(current.size * 100)}%</span>
             </span>
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={Boolean(current.mirror)}
+              onChange={(event) => onChange({ ...current, mirror: event.target.checked })}
+              className="size-4 accent-primary"
+            />
+            Espelhar (olhar para o outro lado)
           </label>
         </div>
       ) : null}
