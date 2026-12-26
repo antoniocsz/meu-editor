@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import {
-  DEFAULT_AVATAR_DISPLAY,
   avatarBox,
   blinkTimeline,
   blinkingAt,
@@ -12,8 +11,9 @@ import {
   type Avatar,
   type LipSyncResult,
   type MouthCue,
+  type AvatarDisplay,
   type MouthShape,
-  type Narration
+  type NarrationLine
 } from '@saas/contracts'
 import { api } from '@/lib/api'
 
@@ -30,17 +30,25 @@ function useImageRatio(src: string | null) {
 }
 
 /**
- * Avatar falando na prévia: a boca de cada momento vem das marcas da fala que está tocando, na
- * mesma caixa que o render usa. Todas as bocas ficam carregadas e só a atual aparece, para a troca
- * não piscar.
+ * Avatar falando na prévia: a boca de cada momento vem das marcas da fala dele que está tocando, na
+ * mesma caixa que o render usa (nas falas dos outros avatares, fica em repouso). Todas as bocas
+ * ficam carregadas e só a atual aparece, para a troca não piscar.
  */
 export function TalkingAvatar({
-  narration,
+  avatarId,
+  display,
+  lines,
+  phase,
   time,
   width,
   height
 }: {
-  narration: Narration
+  avatarId: string
+  display: AvatarDisplay
+  /** Só as falas deste avatar. */
+  lines: NarrationLine[]
+  /** Posição no elenco: desencontra as piscadas, como no render. */
+  phase: number
   time: number
   width: number
   height: number
@@ -49,20 +57,19 @@ export function TalkingAvatar({
   const [cues, setCues] = useState<Record<string, MouthCue[]>>({})
 
   useEffect(() => {
-    if (!narration.avatarId) return
     let alive = true
     api
-      .get<Avatar>(`/api/avatars/${narration.avatarId}`)
+      .get<Avatar>(`/api/avatars/${avatarId}`)
       .then((value) => alive && setAvatar(value))
       .catch(() => alive && setAvatar(null))
     return () => {
       alive = false
     }
-  }, [narration.avatarId])
+  }, [avatarId])
 
   const assetIds = useMemo(
-    () => [...new Set(narration.lines.flatMap((line) => (line.assetId && line.duration > 0 ? [line.assetId] : [])))],
-    [narration.lines]
+    () => [...new Set(lines.flatMap((line) => (line.assetId && line.duration > 0 ? [line.assetId] : [])))],
+    [lines]
   )
   useEffect(() => {
     let alive = true
@@ -82,27 +89,27 @@ export function TalkingAvatar({
   const blinkAsset = avatar?.blinkAssetId ?? null
   const blinks = useMemo(() => {
     if (!blinkAsset) return []
-    const lines = narration.lines.flatMap((line) =>
+    const timed = lines.flatMap((line) =>
       line.assetId && line.duration > 0
         ? [{ start: line.start, duration: line.duration, cues: cues[line.assetId] ?? [] }]
         : []
     )
-    const end = lines.reduce((max, line) => Math.max(max, line.start + line.duration), 0)
+    const end = timed.reduce((max, line) => Math.max(max, line.start + line.duration), 0)
     // O fim do vídeo não muda onde cada piscada cai; basta cobrir bem além do que toca.
     const horizon = Math.max(end, 3600)
-    return blinkTimeline(mouthTimeline(lines, horizon), horizon)
-  }, [blinkAsset, narration.lines, cues])
+    return blinkTimeline(mouthTimeline(timed, horizon), horizon, phase)
+  }, [blinkAsset, lines, cues, phase])
 
   const rest = avatar ? mouthAsset(avatar.mouths, 'X') : null
   const ratio = useImageRatio(rest ? `/api/assets/${rest}/file` : null)
   if (!avatar || !rest) return null
 
-  const line = narration.lines.find(
+  const line = lines.find(
     (item) => item.assetId && time >= item.start && time < item.start + item.duration
   )
   const shape: MouthShape = line?.assetId ? shapeAt(cues[line.assetId] ?? [], time - line.start) : 'X'
   const current = (blinkAsset && blinkingAt(blinks, time) ? blinkAsset : mouthAsset(avatar.mouths, shape)) ?? rest
-  const box = avatarBox(narration.display ?? DEFAULT_AVATAR_DISPLAY, { width, height }, ratio)
+  const box = avatarBox(display, { width, height }, ratio)
   const images = [...new Set([...Object.values(avatar.mouths), ...(blinkAsset ? [blinkAsset] : [])])]
 
   return (

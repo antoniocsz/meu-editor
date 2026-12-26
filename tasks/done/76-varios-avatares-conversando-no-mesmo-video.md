@@ -12,6 +12,7 @@
 - `apps/api/src/modules/video/repository.ts`
 - `apps/api/src/modules/video/routes.spec.ts`
 - `apps/api/src/modules/avatars/speech.routes.ts`
+- `apps/api/src/modules/avatars/speech.routes.spec.ts`
 - `apps/api/src/modules/render/renderer.ts`
 - `apps/api/src/modules/render/avatar-render.spec.ts`
 - `apps/web/src/components/timeline/narration-panel.tsx`
@@ -36,11 +37,16 @@
   "Miih: …") separando as falas e escolhendo o avatar pelo nome.
 - Falas de avatares diferentes em sequência não se sobrepõem (mesma pausa entre falas).
 ## Critério de conclusão:
-- [ ] Testes: narração antiga (sem avatar por fala) inalterada, fala com avatar próprio gera com a
+- [x] Testes: narração antiga (sem avatar por fala) inalterada, fala com avatar próprio gera com a
       voz dele, diálogo colado vira falas com o avatar certo, render com dois avatares (só um com a
       boca mexendo por vez)
-- [ ] No app: vídeo com Tonho e Miih conversando, cada um num canto, prévia e render conferidos
-- [ ] Typecheck passando
-- [ ] Lint passando
+- [x] No app: vídeo com Tonho e Miih conversando, cada um num canto, prévia e render conferidos
+- [x] Typecheck passando
+- [x] Lint passando
 ## Ao terminar: atualizar status.md, rodar `pnpm harness finish 76`
 ## Complexidade: média
+
+## Baseline (git)
+- apps/web/next-env.d.ts
+- .claude/launch.json
+- falas.tsv

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { FastifyInstance } from 'fastify'
+import { displayFor, narrationSpeakers, speakerOf, splitSpeaker, visibleCast, type Narration } from '@saas/contracts'
 import { buildApp } from '../../server'
 import { openDb, type Db } from '../../storage'
 
@@ -170,8 +171,77 @@ describe('video api', () => {
     expect(res.json().audioAssetId).toBe('audio1')
   })
 
+  it('guarda o avatar de cada fala e, se ele for apagado, a fala volta para o principal', async () => {
+    const create = async (name: string) =>
+      (await app.inject({ method: 'POST', url: '/api/avatars', payload: { name } })).json() as { id: string }
+    const tonho = await create('Tonho')
+    const miih = await create('Miih')
+    const narration: Narration = {
+      avatarId: tonho.id,
+      volume: 1,
+      lines: [
+        { id: 'l1', text: 'Oi', assetId: 'audio1', start: 0, duration: 1 },
+        { id: 'l2', text: 'Oi!', assetId: 'audio1', start: 1.3, duration: 1, avatarId: miih.id }
+      ],
+      display: { show: true, position: 'bottom-right', size: 0.3 },
+      cast: [{ avatarId: miih.id, display: { show: true, position: 'bottom', size: 0.25 } }]
+    }
+    const put = await app.inject({ method: 'PUT', url: `/api/contents/${contentId}/video`, payload: { clips: [], captions: [], overlays: [], narration } })
+    expect(put.statusCode).toBe(200)
+    const saved = (await app.inject({ method: 'GET', url: `/api/contents/${contentId}/video` })).json()
+    expect(saved.narration.lines.map((line: { avatarId?: string }) => line.avatarId)).toEqual([undefined, miih.id])
+    expect(saved.narration.cast).toHaveLength(1)
+
+    await app.inject({ method: 'DELETE', url: `/api/avatars/${miih.id}` })
+    const after = (await app.inject({ method: 'GET', url: `/api/contents/${contentId}/video` })).json()
+    expect(after.narration.lines.every((line: { avatarId?: string }) => line.avatarId === undefined)).toBe(true)
+    expect(after.narration.cast).toEqual([])
+    expect(after.narration.avatarId).toBe(tonho.id)
+  })
+
   it('404 para conteúdo inexistente', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/contents/nao-existe/video' })
     expect(res.statusCode).toBe(404)
+  })
+})
+
+describe('elenco da narração', () => {
+  const line = (id: string, avatarId?: string) => ({ id, text: id, assetId: 'x', start: 0, duration: 1, ...(avatarId ? { avatarId } : {}) })
+
+  it('narração antiga (sem avatar por fala) continua com um avatar só', () => {
+    const old: Narration = { avatarId: 'a', volume: 1, lines: [line('1'), line('2')], display: { show: true, position: 'center', size: 0.5 } }
+    expect(narrationSpeakers(old)).toEqual(['a'])
+    expect(old.lines.map((item) => speakerOf(old, item))).toEqual(['a', 'a'])
+    expect(visibleCast(old)).toEqual([{ avatarId: 'a', display: old.display, phase: 0 }])
+  })
+
+  it('o segundo avatar vai para o canto livre, do tamanho do principal, e o cast manda', () => {
+    const narration: Narration = {
+      avatarId: 'a',
+      volume: 1,
+      lines: [line('1'), line('2', 'b'), line('3', 'c'), line('4', 'b')],
+      display: { show: true, position: 'bottom-right', size: 0.3 }
+    }
+    expect(narrationSpeakers(narration)).toEqual(['a', 'b', 'c'])
+    expect(displayFor(narration, 'b')).toEqual({ show: true, position: 'bottom-left', size: 0.3 })
+    expect(displayFor(narration, 'c')).toEqual({ show: true, position: 'bottom', size: 0.3 })
+    const hidden = { ...narration, cast: [{ avatarId: 'c', display: { show: false, position: 'center' as const, size: 0.2 } }] }
+    expect(visibleCast(hidden).map((member) => member.avatarId)).toEqual(['a', 'b'])
+    // Sem o principal na tela, ninguém aparece por padrão.
+    const noDisplay = { ...narration }
+    delete noDisplay.display
+    expect(visibleCast(noDisplay)).toEqual([])
+  })
+
+  it('roteiro em diálogo: o nome antes dos dois-pontos escolhe o avatar', () => {
+    const avatars = [
+      { id: 't', name: 'Tonho Santana' },
+      { id: 'm', name: 'Miih' }
+    ]
+    expect(splitSpeaker('Tonho: Oi, tudo bem?', avatars)).toEqual({ avatarId: 't', text: 'Oi, tudo bem?' })
+    expect(splitSpeaker('  MIIH :  Tudo! E você?', avatars)).toEqual({ avatarId: 'm', text: 'Tudo! E você?' })
+    expect(splitSpeaker('**Tonho Santana:** Bora.', avatars)).toEqual({ avatarId: 't', text: 'Bora.' })
+    expect(splitSpeaker('Dica: anote tudo.', avatars)).toBeNull()
+    expect(splitSpeaker('Sem nome nenhum.', avatars)).toBeNull()
   })
 })

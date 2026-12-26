@@ -12,7 +12,9 @@ import {
   type Narration,
   type VideoCaption,
   type VideoClip,
-  type VideoOverlay
+  type VideoOverlay,
+  speakerOf,
+  visibleCast
 } from '@saas/contracts'
 import { Button } from '@/components/ui/button'
 import { TalkingAvatar } from './talking-avatar'
@@ -248,6 +250,17 @@ export function PreviewPlayer({
     [narration?.lines]
   )
   const voiceVolume = Math.min(1, Math.max(0, narration?.volume ?? 1))
+  // Avatares na tela, cada um com as falas dele (memorizado: a lista não muda a cada quadro).
+  const cast = useMemo(
+    () =>
+      narration
+        ? visibleCast(narration).map((member) => ({
+          ...member,
+          lines: narration.lines.filter((line) => speakerOf(narration, line) === member.avatarId)
+        }))
+        : [],
+    [narration]
+  )
   useEffect(() => {
     for (const line of voiced) {
       const element = voiceRefs.current.get(line.id)
@@ -294,9 +307,18 @@ export function PreviewPlayer({
           </div>
         )}
 
-        {narration?.avatarId && narration.display?.show ? (
-          <TalkingAvatar narration={narration} time={time} width={width} height={height} />
-        ) : null}
+        {cast.map((member) => (
+          <TalkingAvatar
+            key={member.avatarId}
+            avatarId={member.avatarId}
+            display={member.display}
+            lines={member.lines}
+            phase={member.phase}
+            time={time}
+            width={width}
+            height={height}
+          />
+        ))}
 
         {activeOverlay ? (
           <OverlayView overlay={activeOverlay} time={time} width={width} height={height} />

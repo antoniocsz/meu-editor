@@ -89,6 +89,15 @@
   ou volume médio < -50 dB. Página `/avatares` com gravador (sem eco/ruído/ganho automático,
   medidor, ouvir antes de salvar). Desktop libera só `media` de áudio vindo da página do editor.
   Próximo: avatar 3D (VRM) ou realista por API, se fizer falta.
+- Feito: vários avatares no mesmo vídeo (task 76) — `NarrationLine.avatarId` opcional (sem ele, o
+  principal `narration.avatarId`; narração antiga igual) e `narration.cast` (exibição dos outros).
+  `contracts/narration.ts`: `speakerOf`, `narrationSpeakers`, `displayFor` (sem ajuste, o segundo
+  vai para o canto de baixo livre, do tamanho do principal), `visibleCast` e `splitSpeaker`
+  ("Nome:" pelo nome inteiro ou primeira palavra, sem acento/caixa). Render: `planAvatars`, um
+  input `ffconcat` e um `overlay` por avatar, boca em repouso nas falas dos outros; piscadas
+  desencontradas (`blinkTimeline(..., phase)`). Avatar apagado: as falas dele voltam para o
+  principal. Painel: "Quem fala" por fala, exibição por avatar, "Colar diálogo"; "Gerar todas"
+  pula falas de avatar sem voz. Conferido no app (Tonho e Miih, render 25 s).
 - Feito: falas pelo OpenRouter (task 75) — `contracts/speech.ts` (`AvatarVoice` provider/model/voice,
   `RECOMMENDED_SPEECH_MODELS`, `portugueseVoices` pelo nome da voz). `Avatar.voice`
   (`avatars.voice_json`, migração v8; sem valor = ElevenLabs, como antes). `openrouter-speech.ts`:

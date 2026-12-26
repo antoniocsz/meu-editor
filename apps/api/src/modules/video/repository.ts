@@ -104,12 +104,28 @@ function assertContent(db: Db, contentId: string) {
 
 type ProjectRow = { config_json: string; updated_at: string }
 
-/** Avatar removido depois de salvar a timeline: as falas ficam, sem dono. */
+/** Avatar removido depois de salvar a timeline: as falas dele ficam, sem dono (vão para o principal). */
 function narrationFrom(db: Db, value: Narration | undefined): Narration {
   if (!value) return EMPTY_NARRATION
-  const avatarExists =
-    value.avatarId !== null && Boolean(db.prepare('SELECT 1 AS ok FROM avatars WHERE id = ?').get(value.avatarId))
-  return { ...EMPTY_NARRATION, ...value, avatarId: avatarExists ? value.avatarId : null }
+  const known = new Map<string, boolean>()
+  const exists = (id: string | null | undefined): id is string => {
+    if (!id) return false
+    if (!known.has(id)) known.set(id, Boolean(db.prepare('SELECT 1 AS ok FROM avatars WHERE id = ?').get(id)))
+    return known.get(id) === true
+  }
+  const narration: Narration = {
+    ...EMPTY_NARRATION,
+    ...value,
+    avatarId: exists(value.avatarId) ? value.avatarId : null,
+    lines: value.lines.map((line) => {
+      if (line.avatarId === undefined || exists(line.avatarId)) return line
+      const orphan = { ...line }
+      delete orphan.avatarId
+      return orphan
+    })
+  }
+  if (value.cast) narration.cast = value.cast.filter((entry) => exists(entry.avatarId))
+  return narration
 }
 
 export function getVideoProject(db: Db, contentId: string): VideoProject {

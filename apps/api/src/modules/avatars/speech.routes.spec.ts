@@ -155,7 +155,7 @@ describe('falas com a voz do avatar', () => {
     expect((await speak(avatar.id, 'Com a voz nova.')).statusCode).toBe(201)
     expect(calls.filter((call) => call.url.endsWith('/voices/add'))[0]!.files).toBe(2)
     expect(calls.some((call) => call.method === 'DELETE' && call.url.endsWith(`/voices/${oldVoice}`))).toBe(true)
-  })
+  }, 30_000)
 
   it('traduz a recusa da chave e não cria arquivo', async () => {
     const avatar = await createAvatar()

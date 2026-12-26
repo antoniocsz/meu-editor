@@ -167,6 +167,8 @@ const BLINK_GAPS = [3.4, 4.6, 2.8, 5.2, 3.8, 4.2] as const
 const BLINK_SHIFT = 1.2
 /** Distância mínima entre duas piscadas. */
 const BLINK_MIN_GAP = 1.5
+/** Atraso da primeira piscada de cada avatar seguinte do elenco. */
+const BLINK_PHASE_SECONDS = 1.3
 
 export interface TimeSpan {
   start: number
@@ -176,13 +178,14 @@ export interface TimeSpan {
 /**
  * Piscadas do avatar no vídeo: uma a cada 3 a 5 segundos, sempre nos mesmos instantes (player e
  * render iguais). Cada uma vai para a pausa da fala mais próxima, se houver uma perto; senão pisca
- * falando mesmo, como gente.
+ * falando mesmo, como gente. `phase` (a posição do avatar no elenco) desencontra as piscadas de
+ * avatares diferentes no mesmo vídeo.
  */
-export function blinkTimeline(mouths: MouthCue[], total: number): TimeSpan[] {
+export function blinkTimeline(mouths: MouthCue[], total: number, phase = 0): TimeSpan[] {
   const rests = mouths.filter((cue) => cue.shape === 'X' && cue.end - cue.start >= BLINK_SECONDS)
   const out: TimeSpan[] = []
-  let planned = BLINK_FIRST
-  for (let index = 0; planned + BLINK_SECONDS <= total; index++) {
+  let planned = BLINK_FIRST + phase * BLINK_PHASE_SECONDS
+  for (let index = phase; planned + BLINK_SECONDS <= total; index++) {
     let start = planned
     let best = Number.POSITIVE_INFINITY
     for (const rest of rests) {

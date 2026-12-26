@@ -136,4 +136,72 @@ describe('render com o avatar falando', () => {
     expect(meanDb(1.2, 2.3)).toBeGreaterThan(-30)
     expect(meanDb(0, 0.8)).toBeLessThan(-60)
   }, 120_000)
+
+  it('dois avatares conversando: cada um no seu canto, só mexe a boca de quem fala', async () => {
+    const png = (color: string) =>
+      make(['-f', 'lavfi', '-i', `color=c=${color}:s=64x64`, '-frames:v', '1'], 'png')
+    const clip = await upload(
+      'fundo.mp4',
+      'video/mp4',
+      make(['-f', 'lavfi', '-i', 'color=c=gray:s=360x640:d=3.5:r=30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p'], 'mp4')
+    )
+    const tone = () => make(['-f', 'lavfi', '-i', 'sine=frequency=300:duration=1', '-c:a', 'pcm_s16le'], 'wav')
+    const first = await upload('fala-1.wav', 'audio/wav', tone())
+    const second = await upload('fala-2.wav', 'audio/wav', tone())
+    const [red, blue, yellow, cyan] = await Promise.all(
+      ['red', 'blue', 'yellow', 'cyan'].map((color) => upload(`${color}.png`, 'image/png', png(color)))
+    )
+    const createWith = async (name: string, rest: { id: string }, open: { id: string }) => {
+      const created = (await app.inject({ method: 'POST', url: '/api/avatars', payload: { name } })).json()
+      await app.inject({
+        method: 'PATCH',
+        url: `/api/avatars/${created.id}`,
+        payload: { mouths: { X: rest.id, A: rest.id, B: open.id, C: open.id, D: open.id } }
+      })
+      return created as { id: string }
+    }
+    const tonho = await createWith('Tonho', red!, blue!)
+    const miih = await createWith('Miih', yellow!, cyan!)
+    const content = (await app.inject({ method: 'POST', url: '/api/contents', payload: { title: 'Conversa', format: 'video' } })).json()
+    const saved = await app.inject({
+      method: 'PUT',
+      url: `/api/contents/${content.id}/video`,
+      payload: {
+        clips: [{ id: 'c1', assetId: clip.id, name: 'Fundo', trimStart: 0, trimEnd: 3.5 }],
+        captions: [],
+        overlays: [],
+        narration: {
+          avatarId: tonho.id,
+          volume: 1,
+          lines: [
+            { id: 'l1', text: 'Oi, Miih!', assetId: first.id, start: 0.5, duration: 1 },
+            { id: 'l2', text: 'Oi, Tonho!', assetId: second.id, start: 2, duration: 1, avatarId: miih.id }
+          ],
+          // A Miih não tem ajuste: vai para o canto livre (embaixo à direita), do tamanho do Tonho.
+          display: { show: true, position: 'bottom-left', size: 0.3 }
+        }
+      }
+    })
+    expect(saved.statusCode).toBe(200)
+
+    const job = createRenderJob(db, content.id, '9:16')
+    await executeRender(db, job)
+    const done = getRenderJob(db, job.id)
+    expect(done.error).toBeNull()
+    const file = done.outputPath as string
+
+    // Caixas de 324 px que encostam embaixo: Tonho em x 43, Miih em x 713 (quadro 1080×1920).
+    const tonhoAt = (time: number) => pixel(file, time, 205, 1758)
+    const miihAt = (time: number) => pixel(file, time, 875, 1758)
+    // Tonho fala (0,5 a 1,5 s): boca aberta (azul); Miih em repouso (amarelo).
+    expect(tonhoAt(1)[2]).toBeGreaterThan(180)
+    expect(tonhoAt(1)[0]).toBeLessThan(80)
+    expect(miihAt(1)[0]).toBeGreaterThan(180)
+    expect(miihAt(1)[2]).toBeLessThan(80)
+    // Miih fala (2 a 3 s): boca aberta (ciano); Tonho em repouso (vermelho).
+    expect(miihAt(2.5)[0]).toBeLessThan(80)
+    expect(miihAt(2.5)[2]).toBeGreaterThan(180)
+    expect(tonhoAt(2.5)[0]).toBeGreaterThan(180)
+    expect(tonhoAt(2.5)[2]).toBeLessThan(80)
+  }, 120_000)
 })

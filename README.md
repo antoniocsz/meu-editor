@@ -44,6 +44,10 @@ local-first — roda no seu computador, como app desktop (Electron) ou no navega
   estilos (Lorelei, Adventurer, Micah, Avataaars…), com o crédito do autor guardado. Em Falas, "Mostrar o avatar falando" põe o avatar no
   canto ou no centro, com a boca acompanhando a voz na prévia e no MP4. A boca segue o volume da
   voz; com o Rhubarb Lip Sync (MIT, baixado uma vez, ~83 MB) ela segue os sons da fala.
+- **Avatares conversando** — cada fala escolhe quem fala ("Quem fala" em Falas), com a voz
+  daquele avatar. Vários avatares aparecem no vídeo, cada um no seu canto; só mexe a boca de quem
+  está falando. "Colar diálogo" (ou "Puxar do roteiro") entende "Tonho: …" / "Miih: …" e já
+  separa as falas com o avatar certo.
 - **Animação dos destaques** — cada destaque pode entrar e sair com Surgir, Subir ou Pop
   (curvas suaves, entrada ~0,3 s e saída ~0,2 s), igual na prévia e no MP4.
 - **Batidas da música** — ao escolher a trilha, o app acha o andamento (BPM) e as batidas e

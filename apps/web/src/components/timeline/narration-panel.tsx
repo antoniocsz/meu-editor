@@ -3,13 +3,16 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import {
-  DEFAULT_AVATAR_DISPLAY,
   REQUIRED_MOUTHS,
   NARRATION_GAP_SECONDS,
   type AvatarDisplay,
   type AvatarPosition,
+  displayFor,
   lineEnd,
+  narrationSpeakers,
   sequenceLines,
+  speakerOf,
+  splitSpeaker,
   type Avatar,
   type Narration,
   type NarrationLine,
@@ -19,7 +22,7 @@ import {
   type SpeechResult,
   type VideoCaption
 } from '@saas/contracts'
-import { Captions, ListOrdered, Loader2, Mic, MicVocal, Play, Plus, Sparkles, Trash2, X } from 'lucide-react'
+import { Captions, ListOrdered, Loader2, MessagesSquare, Mic, MicVocal, Play, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { VoiceRecorder } from '@/components/avatars/voice-recorder'
 import { FieldLabel } from '@/components/field-hint'
 import { api, errorMessage } from '@/lib/api'
@@ -78,6 +81,23 @@ export function splitScript(text: string): string[] {
     })
 }
 
+/**
+ * Texto do roteiro em falas, com quem fala: "Tonho: …" escolhe o avatar Tonho. Parágrafo sem nome
+ * continua com quem falava antes (num roteiro sem nomes, tudo fica com o avatar principal).
+ */
+export function dialogueLines(
+  paragraphs: string[],
+  avatars: ReadonlyArray<{ id: string; name: string }>
+): Array<{ text: string; avatarId: string | null }> {
+  let speaker: string | null = null
+  return paragraphs.flatMap((paragraph) => {
+    const found = splitSpeaker(paragraph, avatars)
+    if (found) speaker = found.avatarId
+    const owner = speaker
+    return splitScript(found ? found.text : paragraph).map((text) => ({ text, avatarId: owner }))
+  })
+}
+
 /** Legendas das falas com áudio, no tempo de cada fala. */
 export function captionsFromLines(lines: NarrationLine[]): VideoCaption[] {
   return lines.flatMap((line) => {
@@ -132,23 +152,36 @@ export function NarrationPanel({
       .catch(() => setProviders([]))
   }, [])
 
-  const avatar = avatars?.find((item) => item.id === narration.avatarId) ?? null
-  const provider = avatar ? (providers.find((item) => item.id === avatar.voice.provider) ?? null) : null
+  const byId = (id: string | null) => avatars?.find((item) => item.id === id) ?? null
+  const providerOf = (item: Avatar) => providers.find((entry) => entry.id === item.voice.provider) ?? null
   // Voz pronta do OpenRouter não precisa de gravações; clonar (nos dois serviços) precisa.
-  const usesPresetVoice = Boolean(avatar?.voice.provider === 'openrouter' && avatar.voice.voice)
-  const hasVoice = Boolean(avatar && (usesPresetVoice || avatar.voiceSamples.length > 0))
-  const canClone = Boolean(provider?.available && hasVoice)
-  const cloneBlocker = !avatar
-    ? 'Escolha um avatar para gerar falas com a voz dele.'
-    : !hasVoice
-      ? `Grave a voz de ${avatar.name} em Avatares para gerar falas.`
-      : !provider?.available
-        ? `Para gerar com a voz do avatar, adicione a chave ${avatar.voice.provider === 'openrouter' ? 'do OpenRouter' : 'da ElevenLabs'} em Configurações.`
-        : null
+  const hasVoiceOf = (item: Avatar) =>
+    (item.voice.provider === 'openrouter' && Boolean(item.voice.voice)) || item.voiceSamples.length > 0
+  /** Por que não dá para gerar com a voz deste avatar (`null` quando dá). */
+  const blockerFor = (item: Avatar | null) =>
+    !item
+      ? 'Escolha um avatar para gerar falas com a voz dele.'
+      : !hasVoiceOf(item)
+        ? `Grave a voz de ${item.name} em Avatares para gerar falas.`
+        : !providerOf(item)?.available
+          ? `Para gerar com a voz de ${item.name}, adicione a chave ${item.voice.provider === 'openrouter' ? 'do OpenRouter' : 'da ElevenLabs'} em Configurações.`
+          : null
+
+  const avatar = byId(narration.avatarId)
+  const provider = avatar ? providerOf(avatar) : null
+  const hasVoice = Boolean(avatar && hasVoiceOf(avatar))
+  const cloneBlocker = blockerFor(avatar)
+  const speakerAvatar = (line: NarrationLine) => byId(speakerOf(narration, line))
+  const speakers = narrationSpeakers(narration).flatMap((id) => byId(id) ?? [])
+  const manyAvatars = (avatars?.length ?? 0) > 1 && Boolean(avatar)
 
   const lines = narration.lines
   const pending = lines.filter((line) => line.text.trim() && ['empty', 'stale'].includes(statusOf(line)))
+  // Só entram no "Gerar todas" as falas cujo avatar tem voz e chave.
+  const ready = pending.filter((line) => blockerFor(speakerAvatar(line)) === null)
   const voiced = lines.filter((line) => line.assetId)
+  const [dialogueOpen, setDialogueOpen] = useState(false)
+  const [dialogue, setDialogue] = useState('')
 
   const mark = (id: string, on: boolean) =>
     setBusy((current) => {
@@ -185,13 +218,14 @@ export function NarrationPanel({
     })
 
   const generate = async (line: NarrationLine) => {
-    if (!avatar) return false
+    const speaker = speakerAvatar(line)
+    if (!speaker) return false
     const text = line.text.trim()
     if (!text) return false
     mark(line.id, true)
     setError(null)
     try {
-      const result = await api.post<SpeechResult>(`/api/avatars/${avatar.id}/speak`, { text }, { timeoutMs: SPEAK_TIMEOUT_MS })
+      const result = await api.post<SpeechResult>(`/api/avatars/${speaker.id}/speak`, { text }, { timeoutMs: SPEAK_TIMEOUT_MS })
       attachAudio(line.id, result, text, 'cloned')
       return true
     } catch (err) {
@@ -203,7 +237,7 @@ export function NarrationPanel({
   }
 
   const generateAll = async () => {
-    const queue = [...pending]
+    const queue = [...ready]
     setBatch({ done: 0, total: queue.length })
     for (const [index, line] of queue.entries()) {
       if (!(await generate(line))) break
@@ -234,6 +268,57 @@ export function NarrationPanel({
       lines: [...current.lines, { id: uid(), text, assetId: null, start: 0, duration: 0 }]
     }))
 
+  /**
+   * Falas novas a partir de parágrafos do roteiro, com o avatar de cada uma pelo nome ("Tonho: …").
+   * Sem avatar principal, o primeiro que falar vira o principal.
+   */
+  const appendDialogue = (paragraphs: string[]) => {
+    const parsed = dialogueLines(paragraphs, avatars ?? [])
+    onChange((current) => {
+      const main = current.avatarId ?? parsed.find((item) => item.avatarId)?.avatarId ?? null
+      return {
+        ...current,
+        avatarId: main,
+        lines: [
+          ...current.lines,
+          ...parsed.map(({ text, avatarId }) => ({
+            id: uid(),
+            text,
+            assetId: null,
+            start: 0,
+            duration: 0,
+            ...(avatarId && avatarId !== main ? { avatarId } : {})
+          }))
+        ]
+      }
+    })
+    return parsed.length
+  }
+
+  /** Troca quem fala a fala; o principal não fica gravado na fala. */
+  const setSpeaker = (line: NarrationLine, avatarId: string) =>
+    onChange((current) => ({
+      ...current,
+      lines: current.lines.map((item) => {
+        if (item.id !== line.id) return item
+        if (avatarId !== current.avatarId) return { ...item, avatarId }
+        const own = { ...item }
+        delete own.avatarId
+        return own
+      })
+    }))
+
+  /** Exibição de um avatar: a do principal em `display`, a dos outros no `cast`. */
+  const setDisplay = (avatarId: string, display: AvatarDisplay) =>
+    onChange((current) =>
+      avatarId === current.avatarId
+        ? { ...current, display }
+        : {
+          ...current,
+          cast: [...(current.cast ?? []).filter((entry) => entry.avatarId !== avatarId), { avatarId, display }]
+        }
+    )
+
   /** Falas das cenas do roteiro; sem cenas com fala, o texto da versão mais nova do roteiro. */
   const importScript = async () => {
     setImporting(true)
@@ -248,16 +333,11 @@ export function NarrationPanel({
       if (texts.length === 0) {
         const scripts = await api.get<Script[]>(`/api/contents/${contentId}/scripts`)
         const latest = scripts.slice().sort((a, b) => b.version - a.version)[0]
-        texts = latest ? splitScript([latest.hook, latest.body, latest.cta].join('\n')) : []
+        texts = latest ? [latest.hook, latest.body, latest.cta].join('\n').split(/\n+/) : []
       }
-      if (texts.length === 0) {
+      if (appendDialogue(texts) === 0) {
         setError('O roteiro desta edição ainda não tem falas. Escreva as falas aqui ou no Roteiro.')
-        return
       }
-      onChange((current) => ({
-        ...current,
-        lines: [...current.lines, ...texts.map((text) => ({ id: uid(), text, assetId: null, start: 0, duration: 0 }))]
-      }))
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -288,7 +368,12 @@ export function NarrationPanel({
       </div>
 
       <div className="space-y-1">
-        <FieldLabel htmlFor="narration-avatar">Avatar</FieldLabel>
+        <FieldLabel
+          htmlFor="narration-avatar"
+          hint="Fala de quem as falas sem outro avatar escolhido. Cada fala pode ter o seu (Quem fala)."
+        >
+          {manyAvatars ? 'Avatar principal' : 'Avatar'}
+        </FieldLabel>
         <Select
           value={narration.avatarId ?? ''}
           onValueChange={(value) => onChange((current) => ({ ...current, avatarId: value ? String(value) : null }))}
@@ -329,12 +414,50 @@ export function NarrationPanel({
         ) : null}
       </div>
 
-      {avatar ? (
+      {speakers.map((item) => (
         <AvatarDisplayFields
-          hasMouths={REQUIRED_MOUTHS.every((shape) => avatar.mouths[shape])}
-          display={narration.display}
-          onChange={(display) => onChange((current) => ({ ...current, display }))}
+          key={item.id}
+          avatarId={item.id}
+          name={speakers.length > 1 ? item.name : null}
+          hasMouths={REQUIRED_MOUTHS.every((shape) => item.mouths[shape])}
+          display={displayFor(narration, item.id)}
+          onChange={(display) => setDisplay(item.id, display)}
         />
+      ))}
+
+      {dialogueOpen ? (
+        <div className="space-y-2 rounded-lg border p-3">
+          <FieldLabel
+            htmlFor="narration-dialogue"
+            hint="Uma fala por linha, com o nome do avatar antes dos dois-pontos. Linha sem nome continua com quem falava."
+          >
+            Colar diálogo
+          </FieldLabel>
+          <Textarea
+            id="narration-dialogue"
+            rows={5}
+            value={dialogue}
+            placeholder={`${avatars?.[0]?.name ?? 'Tonho'}: Oi, tudo certo?\n${avatars?.[1]?.name ?? 'Miih'}: Tudo! E você?`}
+            onChange={(event) => setDialogue(event.target.value)}
+          />
+          <div className="flex flex-wrap gap-1.5">
+            <Button
+              size="sm"
+              disabled={!dialogue.trim()}
+              onClick={() => {
+                appendDialogue(dialogue.split(/\n+/))
+                setDialogue('')
+                setDialogueOpen(false)
+              }}
+            >
+              <Plus aria-hidden="true" />
+              Adicionar falas
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setDialogueOpen(false)}>
+              Cancelar
+            </Button>
+          </div>
+        </div>
       ) : null}
 
       {lines.length === 0 ? (
@@ -347,12 +470,20 @@ export function NarrationPanel({
             <Plus aria-hidden="true" />
             Fala em branco
           </Button>
+          {!dialogueOpen ? (
+            <Button size="sm" variant="outline" onClick={() => setDialogueOpen(true)}>
+              <MessagesSquare aria-hidden="true" />
+              Colar diálogo
+            </Button>
+          ) : null}
         </div>
       ) : (
         <ol className="max-h-[28rem] space-y-2 overflow-y-auto pr-1">
           {lines.map((line, index) => {
             const status = statusOf(line)
             const working = busy.has(line.id)
+            const speaker = speakerAvatar(line)
+            const lineBlocker = blockerFor(speaker)
             return (
               <li key={line.id} className="space-y-2 rounded-lg border p-2.5">
                 <div className="flex items-center justify-between gap-2">
@@ -362,6 +493,25 @@ export function NarrationPanel({
                     {line.assetId && !working ? ` · ${line.duration.toFixed(1).replace('.', ',')} s` : ''}
                   </span>
                 </div>
+                {manyAvatars ? (
+                  <Select
+                    value={speaker?.id ?? ''}
+                    onValueChange={(value) => value && setSpeaker(line, String(value))}
+                    items={(avatars ?? []).map((item) => ({ value: item.id, label: item.name }))}
+                  >
+                    <SelectTrigger aria-label={`Quem fala a fala ${index + 1}`} size="sm" className="w-full">
+                      <SelectValue placeholder="Quem fala" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(avatars ?? []).map((item) => (
+                        <SelectItem key={item.id} value={item.id}>
+                          {item.name}
+                          {item.id === narration.avatarId ? ' (principal)' : ''}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : null}
                 <Textarea
                   aria-label={`Texto da fala ${index + 1}`}
                   rows={2}
@@ -373,8 +523,8 @@ export function NarrationPanel({
                   <Button
                     size="sm"
                     variant={status === 'empty' || status === 'stale' ? 'default' : 'outline'}
-                    disabled={!canClone || working || batch !== null || !line.text.trim()}
-                    title={cloneBlocker ?? 'Gerar com a voz do avatar'}
+                    disabled={lineBlocker !== null || working || batch !== null || !line.text.trim()}
+                    title={lineBlocker ?? `Gerar com a voz de ${speaker?.name ?? 'avatar'}`}
                     onClick={() => void generate(line)}
                   >
                     {working ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
@@ -436,16 +586,18 @@ export function NarrationPanel({
           <div className="flex flex-wrap gap-1.5">
             <Button
               size="sm"
-              disabled={!canClone || pending.length === 0 || batch !== null || busy.size > 0}
-              title={cloneBlocker ?? undefined}
+              disabled={ready.length === 0 || batch !== null || busy.size > 0}
+              title={ready.length < pending.length ? 'Algumas falas são de um avatar sem voz ou sem chave e ficam de fora.' : undefined}
               onClick={() => void generateAll()}
             >
               {batch ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
               {batch
                 ? `Gerando ${batch.done + 1} de ${batch.total}…`
-                : pending.length > 0
-                  ? `Gerar ${plural(pending.length, 'fala', 'falas')}`
-                  : 'Tudo gerado'}
+                : ready.length > 0
+                  ? `Gerar ${plural(ready.length, 'fala', 'falas')}`
+                  : pending.length > 0
+                    ? 'Falas sem voz'
+                    : 'Tudo gerado'}
             </Button>
             <Button size="sm" variant="outline" onClick={() => addLine()}>
               <Plus aria-hidden="true" />
@@ -455,6 +607,12 @@ export function NarrationPanel({
               <ListOrdered aria-hidden="true" />
               Puxar do roteiro
             </Button>
+            {!dialogueOpen ? (
+              <Button size="sm" variant="outline" onClick={() => setDialogueOpen(true)}>
+                <MessagesSquare aria-hidden="true" />
+                Colar diálogo
+              </Button>
+            ) : null}
           </div>
           <div className="flex flex-wrap gap-1.5">
             <Button
@@ -503,21 +661,27 @@ export function NarrationPanel({
   )
 }
 
-/** O avatar aparece falando no vídeo: liga/desliga, posição e tamanho. */
+/** O avatar aparece falando no vídeo: liga/desliga, posição e tamanho (um bloco por avatar). */
 function AvatarDisplayFields({
+  avatarId,
+  name,
   hasMouths,
   display,
   onChange
 }: {
+  avatarId: string
+  /** Nome no título, quando há mais de um avatar falando. */
+  name: string | null
   hasMouths: boolean
-  display: AvatarDisplay | undefined
+  display: AvatarDisplay
   onChange: (display: AvatarDisplay) => void
 }) {
-  const current = display ?? { ...DEFAULT_AVATAR_DISPLAY, show: false }
+  const current = display
+  const positionId = `avatar-position-${avatarId}`
   if (!hasMouths) {
     return (
       <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
-        Para o avatar aparecer falando no vídeo, crie as bocas dele em{' '}
+        Para {name ?? 'o avatar'} aparecer falando no vídeo, crie as bocas em{' '}
         <Link href="/avatares" className="font-medium text-primary underline-offset-4 hover:underline">
           Avatares
         </Link>
@@ -534,18 +698,18 @@ function AvatarDisplayFields({
           onChange={(event) => onChange({ ...current, show: event.target.checked })}
           className="size-4 accent-primary"
         />
-        Mostrar o avatar falando no vídeo
+        {name ? `Mostrar ${name} falando no vídeo` : 'Mostrar o avatar falando no vídeo'}
       </label>
       {current.show ? (
         <div className="space-y-3">
           <div className="space-y-1">
-            <FieldLabel htmlFor="avatar-position">Posição</FieldLabel>
+            <FieldLabel htmlFor={positionId}>Posição</FieldLabel>
             <Select
               value={current.position}
               onValueChange={(value) => onChange({ ...current, position: value as AvatarPosition })}
               items={POSITION_ITEMS}
             >
-              <SelectTrigger id="avatar-position" className="w-full">
+              <SelectTrigger id={positionId} className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

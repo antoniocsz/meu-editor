@@ -6,13 +6,14 @@ import ffprobeStatic from 'ffprobe-static'
 import {
   avatarBox,
   blinkTimeline,
-  DEFAULT_AVATAR_DISPLAY,
   mouthAsset,
   mouthTimeline,
   DEFAULT_CAPTION_STYLE,
   DEFAULT_OVERLAY_ANIMATION,
   OVERLAY_LAYOUT,
   overlayMotionExpr,
+  speakerOf,
+  visibleCast,
   withBlinks,
   type RenderFormat,
   type RenderJob,
@@ -95,7 +96,7 @@ export function buildFilter(
   exportDir: string,
   jobId: string,
   clipHasAudio: boolean[] = [],
-  avatar: AvatarOverlay | null = null
+  avatars: AvatarOverlay[] = []
 ): FilterPlan {
   const parts: string[] = []
   const labels: string[] = []
@@ -128,15 +129,15 @@ export function buildFilter(
     parts.push('[v0]null[base]')
   }
 
-  // O avatar entra antes de legendas e destaques: o texto fica por cima dele.
+  // Os avatares entram antes de legendas e destaques: o texto fica por cima deles.
   let canvas = '[base]'
-  if (avatar) {
+  avatars.forEach((avatar, index) => {
     parts.push(
-      `[${avatar.inputIndex}:v]fps=30,scale=${avatar.width}:${avatar.height},format=rgba,setsar=1[avt]`,
-      `[base][avt]overlay=${avatar.x}:${avatar.y}:eof_action=pass:format=auto[withavatar]`
+      `[${avatar.inputIndex}:v]fps=30,scale=${avatar.width}:${avatar.height},format=rgba,setsar=1[avt${index}]`,
+      `${canvas}[avt${index}]overlay=${avatar.x}:${avatar.y}:eof_action=pass:format=auto[withavatar${index}]`
     )
-    canvas = '[withavatar]'
-  }
+    canvas = `[withavatar${index}]`
+  })
 
   const draw: string[] = []
   const font = fontOption()
@@ -274,26 +275,44 @@ export function buildFilter(
 const concatPath = (file: string) => `'${file.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`
 
 /**
- * Prepara o avatar falando: bocas de cada fala (Rhubarb ou volume), linha do tempo da boca no
- * vídeo inteiro e a lista `ffconcat` de imagens com a duração de cada uma. `null` quando o avatar
- * não aparece (desligado, sem avatar ou sem as bocas).
+ * Prepara os avatares falando: para cada um do elenco visível, as bocas das falas dele (Rhubarb ou
+ * volume), a linha do tempo da boca no vídeo inteiro (repouso enquanto os outros falam) e a lista
+ * `ffconcat` de imagens. Fica de fora o avatar desligado, apagado ou sem as bocas.
  */
-export async function planAvatar(
+export async function planAvatars(
   db: Db,
   project: VideoProject,
   frame: { width: number; height: number },
   exportDir: string,
   jobId: string,
-  inputIndex: number,
+  firstInputIndex: number,
   mouthCues: ReturnType<typeof createLipSync> = createLipSync(db)
-): Promise<{ overlay: AvatarOverlay; listFile: string } | null> {
+): Promise<Array<{ overlay: AvatarOverlay; listFile: string }>> {
   const narration = project.narration
-  const display = narration?.display ?? DEFAULT_AVATAR_DISPLAY
-  if (!narration?.avatarId || !narration.display?.show) return null
+  if (!narration) return []
+  const out: Array<{ overlay: AvatarOverlay; listFile: string }> = []
+  for (const member of visibleCast(narration)) {
+    const planned = await planAvatar(db, project, member, frame, exportDir, jobId, firstInputIndex + out.length, mouthCues)
+    if (planned) out.push(planned)
+  }
+  return out
+}
+
+async function planAvatar(
+  db: Db,
+  project: VideoProject,
+  member: ReturnType<typeof visibleCast>[number],
+  frame: { width: number; height: number },
+  exportDir: string,
+  jobId: string,
+  inputIndex: number,
+  mouthCues: ReturnType<typeof createLipSync>
+): Promise<{ overlay: AvatarOverlay; listFile: string } | null> {
+  const narration = project.narration!
   let mouths
   let blinkAsset: string | null
   try {
-    const avatar = getAvatar(db, narration.avatarId)
+    const avatar = getAvatar(db, member.avatarId)
     mouths = avatar.mouths
     blinkAsset = avatar.blinkAssetId
   } catch {
@@ -303,8 +322,9 @@ export async function planAvatar(
   if (!rest) return null
 
   const total = project.clips.reduce((sum, clip) => sum + Math.max(0, clip.trimEnd - clip.trimStart), 0)
+  const own = voicedLines(project).filter((line) => speakerOf(narration, line) === member.avatarId)
   const lines = await Promise.all(
-    voicedLines(project).map(async (line) => {
+    own.map(async (line) => {
       const cues = await mouthCues(line.assetId as string)
         .then((result) => result.cues)
         .catch(() => [])
@@ -313,11 +333,13 @@ export async function planAvatar(
   )
   const mouthCuesAll = mouthTimeline(lines, total)
   // Com a imagem de olhos fechados, o avatar pisca de tempos em tempos.
-  const timeline = blinkAsset ? withBlinks(mouthCuesAll, blinkTimeline(mouthCuesAll, total)) : mouthCuesAll
+  const timeline = blinkAsset
+    ? withBlinks(mouthCuesAll, blinkTimeline(mouthCuesAll, total, member.phase))
+    : mouthCuesAll
   const restAsset = getAsset(db, rest)
   const overlay = {
     inputIndex,
-    ...avatarBox(display, frame, { width: restAsset.width ?? 512, height: restAsset.height ?? 512 })
+    ...avatarBox(member.display, frame, { width: restAsset.width ?? 512, height: restAsset.height ?? 512 })
   }
 
   const entries: string[] = ['ffconcat version 1.0']
@@ -328,7 +350,7 @@ export async function planAvatar(
   }
   // O último arquivo se repete sem duração: sem isso o concat ignora a duração do anterior.
   entries.push(`file ${concatPath(assetFilePath(getAssetFile(db, last)))}`)
-  const listFile = `cap-${jobId}-mouths.txt`
+  const listFile = `cap-${jobId}-mouths-${inputIndex}.txt`
   fs.writeFileSync(path.join(exportDir, listFile), `${entries.join('\n')}\n`, 'utf8')
   return { overlay, listFile }
 }
@@ -363,16 +385,17 @@ export function exportDirFor(contentId: string) {
 }
 
 /** Créditos (autoria e licença) dos arquivos de terceiros usados no vídeo, sem repetir. */
-/** Imagens do avatar que aparece no vídeo (bocas), para o crédito do estilo. */
+/** Imagens dos avatares que aparecem no vídeo (bocas), para o crédito do estilo. */
 function avatarAssetIds(db: Db, project: VideoProject): string[] {
-  const narration = project.narration
-  if (!narration?.avatarId || !narration.display?.show) return []
-  try {
-    const avatar = getAvatar(db, narration.avatarId)
-    return [...Object.values(avatar.mouths), ...(avatar.blinkAssetId ? [avatar.blinkAssetId] : [])]
-  } catch {
-    return []
-  }
+  if (!project.narration) return []
+  return visibleCast(project.narration).flatMap((member) => {
+    try {
+      const avatar = getAvatar(db, member.avatarId)
+      return [...Object.values(avatar.mouths), ...(avatar.blinkAssetId ? [avatar.blinkAssetId] : [])]
+    } catch {
+      return []
+    }
+  })
 }
 
 export function projectCredits(db: Db, project: VideoProject) {
@@ -516,14 +539,22 @@ async function runRender(
       : null
     const clipHasAudio = await Promise.all(clipPaths.map((file) => probeHasAudio(file)))
     const avatarIndex = project.clips.length + (audioPath ? 1 : 0) + voicedLines(project).length
-    const avatar = await planAvatar(db, project, { width, height }, exportDir, job.id, avatarIndex)
-    const plan = buildFilter(project, width, height, exportDir, job.id, clipHasAudio, avatar?.overlay ?? null)
+    const avatars = await planAvatars(db, project, { width, height }, exportDir, job.id, avatarIndex)
+    const plan = buildFilter(
+      project,
+      width,
+      height,
+      exportDir,
+      job.id,
+      clipHasAudio,
+      avatars.map((avatar) => avatar.overlay)
+    )
 
     const args = ['-y']
     for (const clip of clipPaths) args.push('-i', clip)
     if (audioPath) args.push('-i', audioPath)
     for (const id of plan.narrationAssetIds) args.push('-i', assetFilePath(getAssetFile(db, id)))
-    if (avatar) args.push('-f', 'concat', '-safe', '0', '-i', avatar.listFile)
+    for (const avatar of avatars) args.push('-f', 'concat', '-safe', '0', '-i', avatar.listFile)
     args.push('-filter_complex', plan.filter, '-map', '[vout]')
     if (plan.hasAudio) {
       args.push('-map', plan.audioLabel)
