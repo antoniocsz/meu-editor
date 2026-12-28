@@ -126,6 +126,15 @@ Uma chave salva no app desktop vale no lugar da do `.env`.
 - Logs do app desktop: `%APPDATA%/@saas/app-desktop/logs/{api,web}.log` — menu Arquivo › Abrir
   pasta de logs.
 
+## Skill para agentes
+
+[`.claude/skills/meu-editor`](.claude/skills/meu-editor/SKILL.md) ensina um agente (Claude Code)
+a montar vídeos no app instalado pela API local: achar a porta, avatares e falas, conversa entre
+avatares, legendas, destaques, base animada em HTML e o render. `scripts/me.mjs` faz as chamadas
+(`porta`, `get`, `send`, `upload`, `legendas`, `render`) e `scripts/render-pagina.mjs` transforma
+uma página animada em MP4. Para usar fora deste repositório, copie a pasta para
+`~/.claude/skills/`.
+
 ## AlterAI - Agentic OS
 
 O projeto é desenvolvido por tasks com gates (escopo, segredos, lint, typecheck, testes):

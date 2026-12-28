@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=DM+Sans:wght@500;700&display=block" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; }
+  body { font-family: 'DM Sans', sans-serif; color: #fff;
+    background: radial-gradient(ellipse at 50% 30%, #1f6f63 0%, #0f3d3a 55%, #0a2b29 100%); }
+  .deco { position: absolute; border-radius: 50%; opacity: .12; }
+  #c1 { width: 620px; height: 620px; background: #ff7a59; }
+  #c2 { width: 520px; height: 520px; background: #8ee6c9; }
+  .scene { position: absolute; inset: 0; opacity: 0; }
+  .abs { position: absolute; left: 0; right: 0; text-align: center; padding: 0 90px; }
+  .h { font-family: 'Archivo Black', sans-serif; font-weight: 900; line-height: 1.08; }
+  .coral { color: #ff7a59; } .mint { color: #8ee6c9; }
+  .val, .pct { white-space: nowrap; }
+  .card { position: absolute; left: 140px; right: 140px; height: 118px; border-radius: 28px;
+    background: rgba(255,255,255,.09); border: 2px solid rgba(255,255,255,.14);
+    display: flex; align-items: center; padding: 0 40px; font-size: 46px; font-weight: 700; }
+  .card .ic { font-size: 56px; width: 84px; }
+  .card .nm { flex: 1; }
+  .card .val { font-family: 'Archivo Black', sans-serif; font-weight: 900; color: #ff7a59; font-size: 46px; }
+  .strike { position: absolute; left: 30px; right: 30px; top: 57px; height: 6px; background: #ff7a59;
+    border-radius: 3px; transform-origin: left center; transform: scaleX(0); }
+  .check { width: 64px; height: 64px; border-radius: 18px; border: 4px solid #8ee6c9; margin-right: 28px;
+    display: flex; align-items: center; justify-content: center; font-size: 44px; color: #0f3d3a; }
+  .pill { display: inline-block; padding: 18px 40px; border-radius: 60px; background: #8ee6c9; color: #0f3d3a;
+    font-weight: 700; font-size: 44px; }
+  .brand { position: absolute; left: 190px; right: 190px; top: 640px; background: #fff; color: #0f3d3a;
+    border-radius: 36px; padding: 34px 40px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="deco" id="c1"></div>
+<div class="deco" id="c2"></div>
+
+<!-- 1. Gancho: o salário sumindo -->
+<div class="scene" id="s1">
+  <div class="abs h" id="s1t" style="top:230px;font-size:84px">Pra onde foi<br>o <span class="coral">salário?</span></div>
+  <div class="abs" id="s1v" style="top:560px">
+    <div style="font-size:42px;color:#8ee6c9;font-weight:700">Salário do mês</div>
+    <div class="h val" id="s1n" style="font-size:150px;margin-top:10px">R$&nbsp;4.000</div>
+  </div>
+  <div class="abs" id="s1b" style="top:860px"><div style="height:26px;border-radius:13px;background:rgba(255,255,255,.12);overflow:hidden">
+    <div id="s1bar" style="height:100%;background:#8ee6c9;width:100%"></div></div></div>
+</div>
+
+<!-- 2. As assinaturas esquecidas -->
+<div class="scene" id="s2">
+  <div class="abs h" id="s2t" style="top:200px;font-size:76px">Assinaturas<br><span class="coral">esquecidas</span></div>
+  <div id="s2tags"></div>
+  <div class="abs" id="s2s" style="top:960px;font-size:44px;font-weight:700;color:#8ee6c9">todo mês, sem você ver</div>
+</div>
+
+<!-- 3. Streaming, aplicativo, academia -->
+<div class="scene" id="s3">
+  <div class="abs h" id="s3t" style="top:170px;font-size:72px">Será?</div>
+  <div class="card" id="k1" style="top:330px"><span class="ic">📺</span><span class="nm">Streaming</span><span class="val">R$&nbsp;55</span></div>
+  <div class="card" id="k2" style="top:478px"><span class="ic">📱</span><span class="nm">Aplicativo</span><span class="val">R$&nbsp;30</span></div>
+  <div class="card" id="k3" style="top:626px"><span class="ic">🏋️</span><span class="nm">Academia</span><span class="val">R$&nbsp;120</span></div>
+  <div class="abs" id="s3s" style="top:810px">
+    <div style="font-size:40px;font-weight:700;color:#8ee6c9">Total por mês</div>
+    <div class="h val" id="s3n" style="font-size:110px">R$&nbsp;0</div>
+  </div>
+</div>
+
+<!-- 4. Hoje à noite, juntos -->
+<div class="scene" id="s4">
+  <div class="abs h" id="s4t" style="top:180px;font-size:72px">Hoje à noite,<br><span class="mint">juntos</span></div>
+  <div class="card" id="l1" style="top:440px"><span class="check" id="x1"></span><span class="nm">Sentar com calma</span></div>
+  <div class="card" id="l2" style="top:588px"><span class="check" id="x2"></span><span class="nm">Abrir o extrato</span></div>
+  <div class="card" id="l3" style="top:736px"><span class="check" id="x3"></span><span class="nm">Listar o que sai todo mês</span></div>
+</div>
+
+<!-- 5. O que não faz sentido: corta -->
+<div class="scene" id="s5">
+  <div class="abs h" id="s5t" style="top:170px;font-size:72px">Não faz sentido?<br><span class="coral">Corta!</span></div>
+  <div class="card" id="m1" style="top:450px"><span class="ic">📺</span><span class="nm">Streaming</span><span class="val">R$&nbsp;55</span><div class="strike" id="z1"></div></div>
+  <div class="card" id="m2" style="top:598px"><span class="ic">📱</span><span class="nm">Aplicativo</span><span class="val">R$&nbsp;30</span><div class="strike" id="z2"></div></div>
+  <div class="card" id="m3" style="top:746px"><span class="ic">🏋️</span><span class="nm">Academia</span><span class="val" style="color:#8ee6c9">R$&nbsp;120</span></div>
+</div>
+
+<!-- 6. Vai pra viagem -->
+<div class="scene" id="s6">
+  <div class="abs h" id="s6t" style="top:170px;font-size:72px">O que sobra vai<br>pra <span class="mint">viagem</span> ✈️</div>
+  <div class="abs" id="s6v" style="top:420px">
+    <div class="h val" id="s6n" style="font-size:130px;color:#8ee6c9">R$&nbsp;0</div>
+    <div style="font-size:42px;font-weight:700;margin-top:6px">por ano (R$&nbsp;85 × 12 meses)</div>
+  </div>
+</div>
+
+<!-- 7. Pergunta + marca (depois das falas) -->
+<div class="scene" id="s7">
+  <div class="abs h" id="s7t" style="top:190px;font-size:70px">E vocês, já<br>revisaram as<br><span class="coral">assinaturas?</span></div>
+  <div class="abs" id="s7c" style="top:520px;font-size:44px;font-weight:700;color:#8ee6c9">Contem aqui nos comentários 👇</div>
+  <div class="brand" id="s7b">
+    <div class="h" style="font-size:64px">Vem<span class="coral">Planejar</span></div>
+    <div style="font-size:36px;font-weight:700;margin-top:8px">Finanças a dois, sem briga</div>
+    <div style="font-size:30px;margin-top:6px;opacity:.7">link na bio</div>
+  </div>
+</div>
+
+<script>
+// Quadros (30 fps) casados com as falas do Tonho e da Miih: cada cena começa na fala dela.
+window.SCENES = [['s1', 0, 192], ['s2', 192, 378], ['s3', 378, 564], ['s4', 564, 766], ['s5', 766, 879], ['s6', 879, 1000], ['s7', 1000, 1140]]
+window.TOTAL = 1140
+const F = 30
+const sec = (s) => Math.round(s * F)
+const clamp = (v) => Math.min(1, Math.max(0, v))
+const p = (t, s, d) => clamp((t - s) / d)
+const eo = (x) => 1 - Math.pow(1 - x, 3)
+const back = (x) => { const c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2) }
+const $ = (id) => document.getElementById(id)
+const brl = (v) => 'R$\u00a0' + Math.round(v).toLocaleString('pt-BR')
+function inUp(el, t, s, d = 14, dist = 60) { const x = eo(p(t, s, d)); el.style.opacity = x; el.style.transform = `translateY(${(1 - x) * dist}px)` }
+function pop(el, t, s, d = 12) { const x = p(t, s, d); el.style.opacity = clamp(x * 2); el.style.transform = `scale(${x === 0 ? 0.6 : 0.6 + 0.4 * back(x)})` }
+
+// Etiquetas de assinatura caindo na cena 2 (posições fixas, nada aleatório).
+const TAGS = [['🎵', 'R$ 22', 150, 520], ['☁️', 'R$ 10', 560, 470], ['🎮', 'R$ 40', 340, 640], ['📰', 'R$ 15', 700, 650],
+  ['📺', 'R$ 55', 120, 790], ['📱', 'R$ 30', 520, 810]]
+$('s2tags').innerHTML = TAGS.map(([ic, v, x, y], i) =>
+  `<div id="tg${i}" style="position:absolute;left:${x}px;top:${y}px;padding:18px 30px;border-radius:24px;` +
+  `background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.16);font-size:40px;font-weight:700;white-space:nowrap">` +
+  `${ic} <span class="coral">${v.replace(' ', '\u00a0')}</span><span style="opacity:.7;font-size:30px">/mês</span></div>`).join('')
+
+window.render = function (frame) {
+  const t = frame
+  $('c1').style.left = `${-160 + 60 * Math.sin(t / 90)}px`; $('c1').style.top = `${-120 + 40 * Math.cos(t / 110)}px`
+  $('c2').style.left = `${700 + 50 * Math.cos(t / 100)}px`; $('c2').style.top = `${980 + 40 * Math.sin(t / 80)}px`
+  for (const [id, a, b] of window.SCENES) {
+    const el = $(id)
+    const on = t >= a && t < b
+    el.style.opacity = on ? Math.min(p(t, a, 6), 1 - p(t, b - 6, 6)) : 0
+    if (on) SCENE[id](t - a, t)
+  }
+}
+
+const SCENE = {
+  s1(l) {
+    inUp($('s1t'), l, 0, 16)
+    inUp($('s1v'), l, sec(1.4) - 0, 14)
+    inUp($('s1b'), l, sec(1.4), 14)
+    // "Esse mês eu nem sei pra onde foi": o salário escorre a partir de 3,2 s.
+    const drain = eo(p(l, sec(3.2), sec(2.4)))
+    $('s1n').textContent = brl(4000 * (1 - drain))
+    $('s1n').style.color = drain > 0.6 ? '#ff7a59' : '#fff'
+    $('s1bar').style.width = `${(1 - drain) * 100}%`
+    $('s1bar').style.background = drain > 0.6 ? '#ff7a59' : '#8ee6c9'
+  },
+  s2(l) {
+    inUp($('s2t'), l, 0, 14)
+    // "naquele monte de assinatura": as etiquetas vão aparecendo, uma a uma.
+    TAGS.forEach((_, i) => pop($(`tg${i}`), l, sec(1.5) + i * 9))
+    inUp($('s2s'), l, sec(3.8), 14)
+  },
+  s3(l, t) {
+    inUp($('s3t'), l, 0, 12)
+    // Aparecem quando o Tonho diz cada um (13,8 s, 14,7 s e 15,7 s do vídeo).
+    const at = [sec(13.8) - 378, sec(14.7) - 378, sec(15.7) - 378]
+    ;['k1', 'k2', 'k3'].forEach((id, i) => inUp($(id), l, at[i], 12, 80))
+    inUp($('s3s'), l, at[0], 12)
+    const sum = 55 * eo(p(l, at[0], 10)) + 30 * eo(p(l, at[1], 10)) + 120 * eo(p(l, at[2], 12))
+    $('s3n').textContent = brl(sum)
+  },
+  s4(l) {
+    inUp($('s4t'), l, 0, 14)
+    // "hoje à noite a gente senta junto e lista tudo": a lista se marca no ritmo da fala.
+    const at = [sec(20.0) - 564, sec(21.6) - 564, sec(23.2) - 564]
+    ;['l1', 'l2', 'l3'].forEach((id, i) => inUp($(id), l, at[i] - 10, 12, 60))
+    ;['x1', 'x2', 'x3'].forEach((id, i) => {
+      const x = p(l, at[i] + 14, 8)
+      $(id).style.background = x > 0 ? `rgba(142,230,201,${x})` : 'transparent'
+      $(id).textContent = x > 0.5 ? '✓' : ''
+    })
+  },
+  s5(l) {
+    inUp($('s5t'), l, 0, 14)
+    ;['m1', 'm2', 'm3'].forEach((id, i) => inUp($(id), l, 6 + i * 6, 12, 60))
+    // "Corta!" (28,5 s): risca streaming e aplicativo.
+    const cut = sec(28.55) - 766
+    ;[['z1', 'm1', 0], ['z2', 'm2', 5]].forEach(([z, m, d]) => {
+      const x = eo(p(l, cut + d, 8))
+      $(z).style.transform = `scaleX(${x})`
+      if (x > 0) $(m).style.opacity = 1 - 0.45 * x
+    })
+  },
+  s6(l) {
+    inUp($('s6t'), l, 0, 14)
+    inUp($('s6v'), l, 10, 14)
+    $('s6n').textContent = brl(1020 * eo(p(l, 12, sec(1.4))))
+  },
+  s7(l) {
+    inUp($('s7t'), l, 0, 14)
+    inUp($('s7c'), l, 16, 14)
+    pop($('s7b'), l, 30, 14)
+  }
+}
+window.render(0)
+</script>
+</body>
+</html>
